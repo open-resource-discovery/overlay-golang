@@ -7,7 +7,7 @@ require (
 	github.com/go-errors/errors v1.5.1
 	github.com/huandu/go-clone v1.7.5
 	github.com/ohler55/ojg v1.28.10
-	golang.org/x/exp v0.0.0-20261204235906-32bfc6760be1
+	golang.org/x/exp v0.0.0-20261210151726-b1bff2ab1152
 	gopkg.in/yaml.v3 v3.0.1
 )
 
