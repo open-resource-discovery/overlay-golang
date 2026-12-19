@@ -5,7 +5,7 @@ go 1.26.0
 require (
 	github.com/antchfx/xmlquery v1.5.2
 	github.com/go-errors/errors v1.5.1
-	github.com/huandu/go-clone v1.7.5
+	github.com/huandu/go-clone v1.7.6
 	github.com/ohler55/ojg v1.28.10
 	golang.org/x/exp v0.0.0-20261211212107-2c960c75c82f
 	gopkg.in/yaml.v3 v3.0.1
