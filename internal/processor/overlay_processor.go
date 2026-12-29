@@ -17,7 +17,7 @@ import (
 type OverlayProcessor interface {
 	// Apply applies the given Patch to this resource definition and returns
 	// the patched definition or an error if the patch could not be applied.
-	Apply(overlay model.OverlayDefinition) (model.ResourceDefinition, *errors.OverlayError)
+	Apply(overlay model.Overlay) (model.ResourceDefinition, *errors.OverlayError)
 }
 
 func MustCreateFor(definition model.ResourceDefinition) OverlayProcessor {

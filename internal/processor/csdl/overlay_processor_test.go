@@ -31,9 +31,10 @@ func TestNewOverlayProcessor_InvalidJSON_ReturnsError(t *testing.T) {
 
 func TestApply_SetsPurposeOnResult(t *testing.T) {
 	p := NewOverlayProcessor(model.ResourceDefinition{Content: odataContent, MediaType: "application/json"})
-	rd, err := p.Apply(model.OverlayDefinition{
+	rd, err := p.Apply(model.Overlay{
 		Purpose: "my-purpose",
-		Overlay: model.Overlay{Patches: []model.Patch{}},
+
+		Definitions: []model.OverlayDefinition{{Overlay: model.OrdOverlay{Patches: []model.Patch{}}}},
 	})
 	if err != nil {
 		t.Fatalf("Apply: %v", err)
@@ -45,8 +46,8 @@ func TestApply_SetsPurposeOnResult(t *testing.T) {
 
 func TestApply_SetsVisibilityOnResult(t *testing.T) {
 	p := NewOverlayProcessor(model.ResourceDefinition{Content: odataContent, MediaType: "application/json"})
-	rd, err := p.Apply(model.OverlayDefinition{
-		Overlay: model.Overlay{Visibility: "internal", Patches: []model.Patch{}},
+	rd, err := p.Apply(model.Overlay{Visibility: "internal",
+		Definitions: []model.OverlayDefinition{{Overlay: model.OrdOverlay{Patches: []model.Patch{}}}},
 	})
 	if err != nil {
 		t.Fatalf("Apply: %v", err)
@@ -58,7 +59,9 @@ func TestApply_SetsVisibilityOnResult(t *testing.T) {
 
 func TestApply_NoPatch_ContentUnchanged(t *testing.T) {
 	p := NewOverlayProcessor(model.ResourceDefinition{Content: odataContent, MediaType: "application/json"})
-	result := testutils.ApplyAndParse(t, p, model.OverlayDefinition{Overlay: model.Overlay{Patches: []model.Patch{}}})
+	result := testutils.ApplyAndParse(t, p, model.Overlay{
+		Definitions: []model.OverlayDefinition{{Overlay: model.OrdOverlay{Patches: []model.Patch{}}}},
+	})
 	if !reflect.DeepEqual(result["ODataDemo"], csdlDoc["ODataDemo"]) {
 		t.Error("content changed without any patches")
 	}
@@ -70,7 +73,9 @@ func TestApply_DoesNotMutateOriginalContent(t *testing.T) {
 		model.Selector{EntityType: "ODataDemo.Product"},
 		map[string]any{"@Core.Description": "mutated"},
 	))
-	result := testutils.ApplyAndParse(t, p, model.OverlayDefinition{Overlay: model.Overlay{Patches: []model.Patch{}}})
+	result := testutils.ApplyAndParse(t, p, model.Overlay{
+		Definitions: []model.OverlayDefinition{{Overlay: model.OrdOverlay{Patches: []model.Patch{}}}},
+	})
 	if testutils.Get(t, result, "ODataDemo", "Product", "@Core.Description") != nil {
 		t.Error("first Apply mutated the internal document")
 	}
@@ -371,14 +376,14 @@ func TestApply_Merge_JSONPath_NonExistentPath_CreatesNode(t *testing.T) {
 	// JSONPath selectors may now point to non-existing parts of the document.
 	// A merge via a non-existent path creates the node rather than being a no-op.
 	p := NewOverlayProcessor(model.ResourceDefinition{Content: odataContent, MediaType: "application/json"})
-	result := testutils.ApplyAndParse(t, p, model.OverlayDefinition{
-		Overlay: model.Overlay{Patches: []model.Patch{
+	result := testutils.ApplyAndParse(t, p, model.Overlay{
+		Definitions: []model.OverlayDefinition{{Overlay: model.OrdOverlay{Patches: []model.Patch{
 			{
 				Action:   "merge",
 				Selector: &model.Selector{JSONPath: "$.ODataDemo.NonExistent"},
 				Data:     map[string]any{"@x": "created"},
 			},
-		}},
+		}}}},
 	})
 	node := testutils.Get(t, result, "ODataDemo", "NonExistent")
 	if node == nil {
@@ -396,14 +401,14 @@ func TestApply_Merge_JSONPath_NonExistentPath_CreatesNode(t *testing.T) {
 func TestApply_Update_JSONPath_NonExistentPath_CreatesNode(t *testing.T) {
 	// An update via a non-existent JSONPath creates the node rather than being a no-op.
 	p := NewOverlayProcessor(model.ResourceDefinition{Content: odataContent, MediaType: "application/json"})
-	result := testutils.ApplyAndParse(t, p, model.OverlayDefinition{
-		Overlay: model.Overlay{Patches: []model.Patch{
+	result := testutils.ApplyAndParse(t, p, model.Overlay{
+		Definitions: []model.OverlayDefinition{{Overlay: model.OrdOverlay{Patches: []model.Patch{
 			{
 				Action:   "update",
 				Selector: &model.Selector{JSONPath: "$.ODataDemo.NewNode"},
 				Data:     map[string]any{"@x": "value"},
 			},
-		}},
+		}}}},
 	})
 	node := testutils.Get(t, result, "ODataDemo", "NewNode")
 	if node == nil {
@@ -670,10 +675,10 @@ func TestApply_Update_JSONPath_ReplacesNode(t *testing.T) {
 
 func TestApply_Remove_EntityType_NilData_DeletesEntireNode(t *testing.T) {
 	p := NewOverlayProcessor(model.ResourceDefinition{Content: odataContent, MediaType: "application/json"})
-	result := testutils.ApplyAndParse(t, p, model.OverlayDefinition{
-		Overlay: model.Overlay{Patches: []model.Patch{
+	result := testutils.ApplyAndParse(t, p, model.Overlay{
+		Definitions: []model.OverlayDefinition{{Overlay: model.OrdOverlay{Patches: []model.Patch{
 			{Action: "remove", Selector: &model.Selector{EntityType: "ODataDemo.Category"}, Data: nil},
-		}},
+		}}}},
 	})
 	ns := testutils.Get(t, result, "ODataDemo").(map[string]any)
 	if _, exists := ns["Category"]; exists {
@@ -686,10 +691,10 @@ func TestApply_Remove_EntityType_NilData_DeletesNodeIncludingAnnotations(t *test
 	// are removed as a consequence of the node being gone, not selectively pruned.
 	base := `{"ODataDemo":{"Product":{"$Kind":"EntityType","@Core.Description":"desc","Price":{"$Type":"Edm.Decimal"}}}}`
 	p := NewOverlayProcessor(model.ResourceDefinition{Content: base, MediaType: "application/json"})
-	result := testutils.ApplyAndParse(t, p, model.OverlayDefinition{
-		Overlay: model.Overlay{Patches: []model.Patch{
+	result := testutils.ApplyAndParse(t, p, model.Overlay{
+		Definitions: []model.OverlayDefinition{{Overlay: model.OrdOverlay{Patches: []model.Patch{
 			{Action: "remove", Selector: &model.Selector{EntityType: "ODataDemo.Product"}, Data: nil},
-		}},
+		}}}},
 	})
 	ns := testutils.Get(t, result, "ODataDemo").(map[string]any)
 	if _, exists := ns["Product"]; exists {
@@ -699,10 +704,10 @@ func TestApply_Remove_EntityType_NilData_DeletesNodeIncludingAnnotations(t *test
 
 func TestApply_Remove_EntityTypeProperty_NilData_DeletesProperty(t *testing.T) {
 	p := NewOverlayProcessor(model.ResourceDefinition{Content: odataContent, MediaType: "application/json"})
-	result := testutils.ApplyAndParse(t, p, model.OverlayDefinition{
-		Overlay: model.Overlay{Patches: []model.Patch{
+	result := testutils.ApplyAndParse(t, p, model.Overlay{
+		Definitions: []model.OverlayDefinition{{Overlay: model.OrdOverlay{Patches: []model.Patch{
 			{Action: "remove", Selector: &model.Selector{EntityType: "ODataDemo.Product", PropertyType: "Rating"}, Data: nil},
-		}},
+		}}}},
 	})
 	product := testutils.Get(t, result, "ODataDemo", "Product").(map[string]any)
 	if _, exists := product["Rating"]; exists {
@@ -729,10 +734,10 @@ func TestApply_Remove_AnnotationKey_NullValue_DeletesAnnotation(t *testing.T) {
 
 func TestApply_Remove_JSONPath_NilData_DeletesNode(t *testing.T) {
 	p := NewOverlayProcessor(model.ResourceDefinition{Content: odataContent, MediaType: "application/json"})
-	result := testutils.ApplyAndParse(t, p, model.OverlayDefinition{
-		Overlay: model.Overlay{Patches: []model.Patch{
+	result := testutils.ApplyAndParse(t, p, model.Overlay{
+		Definitions: []model.OverlayDefinition{{Overlay: model.OrdOverlay{Patches: []model.Patch{
 			{Action: "remove", Selector: &model.Selector{JSONPath: "$.ODataDemo.Category"}, Data: nil},
-		}},
+		}}}},
 	})
 	ns := testutils.Get(t, result, "ODataDemo").(map[string]any)
 	if _, exists := ns["Category"]; exists {
@@ -743,10 +748,10 @@ func TestApply_Remove_JSONPath_NilData_DeletesNode(t *testing.T) {
 func TestApply_Remove_JSONPath_NonExistentPath_IsNoOp(t *testing.T) {
 	p := NewOverlayProcessor(model.ResourceDefinition{Content: odataContent, MediaType: "application/json"})
 	// Should not error; expression.Has returns false → skipped
-	result := testutils.ApplyAndParse(t, p, model.OverlayDefinition{
-		Overlay: model.Overlay{Patches: []model.Patch{
+	result := testutils.ApplyAndParse(t, p, model.Overlay{
+		Definitions: []model.OverlayDefinition{{Overlay: model.OrdOverlay{Patches: []model.Patch{
 			{Action: "remove", Selector: &model.Selector{JSONPath: "$.ODataDemo.NonExistent"}, Data: nil},
-		}},
+		}}}},
 	})
 	if testutils.Get(t, result, "ODataDemo") == nil {
 		t.Error("ODataDemo unexpectedly removed")
@@ -755,10 +760,10 @@ func TestApply_Remove_JSONPath_NonExistentPath_IsNoOp(t *testing.T) {
 
 func TestApply_Remove_Root_NilData_ReturnsError(t *testing.T) {
 	p := NewOverlayProcessor(model.ResourceDefinition{Content: `{"key":"value"}`, MediaType: "application/json"})
-	_, err := p.Apply(model.OverlayDefinition{
-		Overlay: model.Overlay{Patches: []model.Patch{
+	_, err := p.Apply(model.Overlay{
+		Definitions: []model.OverlayDefinition{{Overlay: model.OrdOverlay{Patches: []model.Patch{
 			{Action: "remove", Selector: &model.Selector{Root: utils.Ptr(true)}, Data: nil},
-		}},
+		}}}},
 	})
 	if err == nil {
 		t.Fatal("expected root remove to return an error")
@@ -769,12 +774,12 @@ func TestApply_Remove_Root_NilData_ReturnsError(t *testing.T) {
 
 func TestApply_PatchesAppliedInOrder_LastWins(t *testing.T) {
 	p := NewOverlayProcessor(model.ResourceDefinition{Content: odataContent, MediaType: "application/json"})
-	result := testutils.ApplyAndParse(t, p, model.OverlayDefinition{
-		Overlay: model.Overlay{Patches: []model.Patch{
+	result := testutils.ApplyAndParse(t, p, model.Overlay{
+		Definitions: []model.OverlayDefinition{{Overlay: model.OrdOverlay{Patches: []model.Patch{
 			{Action: "merge", Selector: &model.Selector{EntityType: "ODataDemo.Product"}, Data: map[string]any{"@x": "a"}},
 			{Action: "merge", Selector: &model.Selector{EntityType: "ODataDemo.Product"}, Data: map[string]any{"@x": "b"}},
 			{Action: "merge", Selector: &model.Selector{EntityType: "ODataDemo.Product"}, Data: map[string]any{"@x": "c"}},
-		}},
+		}}}},
 	})
 	if got := testutils.Get(t, result, "ODataDemo", "Product", "@x"); got != "c" {
 		t.Errorf("got %v, want %q", got, "c")
@@ -783,11 +788,11 @@ func TestApply_PatchesAppliedInOrder_LastWins(t *testing.T) {
 
 func TestApply_MergeFollowedByRemove_KeyRemoved(t *testing.T) {
 	p := NewOverlayProcessor(model.ResourceDefinition{Content: odataContent, MediaType: "application/json"})
-	result := testutils.ApplyAndParse(t, p, model.OverlayDefinition{
-		Overlay: model.Overlay{Patches: []model.Patch{
+	result := testutils.ApplyAndParse(t, p, model.Overlay{
+		Definitions: []model.OverlayDefinition{{Overlay: model.OrdOverlay{Patches: []model.Patch{
 			{Action: "merge", Selector: &model.Selector{EntityType: "ODataDemo.Product"}, Data: map[string]any{"@Core.Description": "added"}},
 			{Action: "remove", Selector: &model.Selector{EntityType: "ODataDemo.Product"}, Data: map[string]any{"@Core.Description": nil}},
-		}},
+		}}}},
 	})
 	product := testutils.Get(t, result, "ODataDemo", "Product").(map[string]any)
 	if _, exists := product["@Core.Description"]; exists {

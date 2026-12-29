@@ -32,19 +32,32 @@ func NewOverlayProcessor(definition model.ResourceDefinition) *OverlayProcessor 
 	}
 }
 
-func (self *OverlayProcessor) Apply(definition model.OverlayDefinition) (model.ResourceDefinition, *errors.OverlayError) {
+func (self *OverlayProcessor) Apply(overlay model.Overlay) (model.ResourceDefinition, *errors.OverlayError) {
 	content := clone.Clone(self.content).(xml2json.Document) // Create a copy of the content to avoid mutating the original definition
 	aggregated := utils.Reduce(
-		definition.Overlay.Patches,
+		overlay.Definitions,
 		nil,
-		func(result *errors.OverlayError, patch model.Patch) *errors.OverlayError {
-			return errors.Append(result, errors.WrapPrefix(self.apply(patch, content), "failed to apply patch %+v", patch))
+		func(result *errors.OverlayError, definition model.OverlayDefinition) *errors.OverlayError {
+			return errors.Append(
+				result,
+				errors.WrapPrefix(
+					utils.Reduce(
+						definition.Overlay.Patches,
+						nil,
+						func(result *errors.OverlayError, patch model.Patch) *errors.OverlayError {
+							return errors.Append(result, errors.WrapPrefix(self.apply(patch, content), "failed to apply patch %+v", patch))
+						},
+					),
+					"failed to apply definition %+v",
+					definition,
+				),
+			)
 		},
 	)
 
 	return utils.Clone(self.definition, func(rd *model.ResourceDefinition) {
-		rd.Purpose = definition.Purpose
-		rd.Visibility = definition.Overlay.Visibility
+		rd.Purpose = overlay.Purpose
+		rd.Visibility = overlay.Visibility
 		rd.Content = marshaller.MustMarshal("application/xml", content)
 	}), aggregated
 }

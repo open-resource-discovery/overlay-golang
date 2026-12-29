@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"testing"
 
+	"github.com/open-resource-discovery/overlay-golang/errors"
 	"github.com/open-resource-discovery/overlay-golang/internal/common/testutils"
 	"github.com/open-resource-discovery/overlay-golang/internal/common/utils"
 	"github.com/open-resource-discovery/overlay-golang/model"
@@ -13,26 +14,23 @@ import (
 
 // ---- helpers ----------------------------------------------------------------
 
-// applyOne applies a single matching overlay via the top-level Apply function
-// and returns the parsed result document. Fatals if Apply returns an error or
-// does not return exactly one result.
-//
-// A non-nil Target is required by IsApplicable; callers that do not set one on
-// their OverlayDefinition get an empty Target injected here so the overlay is
-// always considered applicable by target constraints.
-func applyOne(t *testing.T, def model.ResourceDefinition, od model.OverlayDefinition) map[string]any {
+func targetFor(def model.ResourceDefinition) model.OverlayResourceTarget {
+	return model.OverlayResourceTarget{OrdID: def.OrdID, ResourceDefinition: model.OverlayTargetResourceDefinition{
+		Type: def.DefinitionType, MediaType: def.MediaType, Visibility: def.Visibility, Purpose: def.Purpose,
+	}}
+}
+
+// applyOne applies a single overlay and parses the resulting definition.
+func applyOne(t *testing.T, def model.ResourceDefinition, overlay model.Overlay) map[string]any {
 	t.Helper()
-	if od.Overlay.Target == nil {
-		od.Overlay.Target = &model.Target{}
+	if len(overlay.Targets) == 0 {
+		overlay.Targets = []model.OverlayResourceTarget{targetFor(def)}
 	}
-	results, err := Apply(def, []model.OverlayDefinition{od})
+	result, err := Apply(overlay, def)
 	if err != nil {
 		t.Fatalf("Apply: %v", err)
 	}
-	if len(results) != 1 {
-		t.Fatalf("Apply: expected 1 result, got %d", len(results))
-	}
-	return testutils.UnmarshalResult[map[string]any](t, def.MediaType, results[0].Content)
+	return testutils.UnmarshalResult[map[string]any](t, def.MediaType, result.Content)
 }
 
 // defFor builds a ResourceDefinition from a fixture file and media type.
@@ -52,195 +50,125 @@ func loadExpected(path string) map[string]any {
 // IsApplicable — filtering logic
 // ============================================================================
 
-// TestIsApplicable_NilTarget_IsNotApplicable verifies that an overlay with a
-// nil Target is never applicable, regardless of definition fields.
-func TestIsApplicable_NilTarget_IsNotApplicable(t *testing.T) {
-	def := model.ResourceDefinition{URL: "https://example.com/api.json", OrdID: "sap.x:api:1.0.0", Perspective: "system-instance"}
-	od := model.OverlayDefinition{Overlay: model.Overlay{}}
-	if IsApplicable(def, od) {
-		t.Error("expected overlay with nil Target to not be applicable")
+func TestIsApplicable_TargetCriteria(t *testing.T) {
+	def := model.ResourceDefinition{OrdID: "sap.example:apiResource:Example:v1", DefinitionType: "openapi-v3", MediaType: "application/json", Visibility: "public"}
+	tests := []struct {
+		name   string
+		change func(*model.OverlayResourceTarget)
+		want   bool
+	}{
+		{name: "all criteria match", want: true},
+		{name: "ORD ID mismatch", change: func(t *model.OverlayResourceTarget) { t.OrdID = "sap.example:apiResource:Other:v1" }},
+		{name: "type mismatch", change: func(t *model.OverlayResourceTarget) { t.ResourceDefinition.Type = "asyncapi-v2" }},
+		{name: "media type mismatch", change: func(t *model.OverlayResourceTarget) { t.ResourceDefinition.MediaType = "application/yaml" }},
+		{name: "visibility mismatch", change: func(t *model.OverlayResourceTarget) { t.ResourceDefinition.Visibility = "internal" }},
+		{name: "purpose mismatch", change: func(t *model.OverlayResourceTarget) { t.ResourceDefinition.Purpose = "ord:ai-enrichment" }},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			target := targetFor(def)
+			if tc.change != nil {
+				tc.change(&target)
+			}
+			if got := IsApplicable(model.Overlay{Targets: []model.OverlayResourceTarget{target}}, def); got != tc.want {
+				t.Errorf("IsApplicable = %v, want %v", got, tc.want)
+			}
+		})
+	}
+	if IsApplicable(model.Overlay{}, def) {
+		t.Error("overlay without targets must not match")
 	}
 }
 
-// TestIsApplicable_URLMatch_IsApplicable verifies a matching URL passes.
-func TestIsApplicable_URLMatch_IsApplicable(t *testing.T) {
-	def := model.ResourceDefinition{URL: "https://example.com/api.json"}
-	od := model.OverlayDefinition{Overlay: model.Overlay{Target: &model.Target{URL: "https://example.com/api.json"}}}
-	if !IsApplicable(def, od) {
-		t.Error("expected overlay to be applicable when URL matches")
-	}
-}
-
-// TestIsApplicable_URLMismatch_IsNotApplicable verifies a mismatched URL is rejected.
-func TestIsApplicable_URLMismatch_IsNotApplicable(t *testing.T) {
-	def := model.ResourceDefinition{URL: "https://example.com/api.json"}
-	od := model.OverlayDefinition{Overlay: model.Overlay{Target: &model.Target{URL: "https://other.com/api.json"}}}
-	if IsApplicable(def, od) {
-		t.Error("expected overlay to not be applicable when URL does not match")
-	}
-}
-
-// TestIsApplicable_OrdIDMatch_IsApplicable verifies a matching OrdID passes.
-func TestIsApplicable_OrdIDMatch_IsApplicable(t *testing.T) {
-	def := model.ResourceDefinition{OrdID: "sap.x:api:1.0.0"}
-	od := model.OverlayDefinition{Overlay: model.Overlay{Target: &model.Target{OrdID: "sap.x:api:1.0.0"}}}
-	if !IsApplicable(def, od) {
-		t.Error("expected overlay to be applicable when OrdID matches")
-	}
-}
-
-// TestIsApplicable_OrdIDMismatch_IsNotApplicable verifies a mismatched OrdID is rejected.
-func TestIsApplicable_OrdIDMismatch_IsNotApplicable(t *testing.T) {
-	def := model.ResourceDefinition{OrdID: "sap.x:api:1.0.0"}
-	od := model.OverlayDefinition{Overlay: model.Overlay{Target: &model.Target{OrdID: "sap.x:api:2.0.0"}}}
-	if IsApplicable(def, od) {
-		t.Error("expected overlay to not be applicable when OrdID does not match")
-	}
-}
-
-// TestIsApplicable_PerspectiveMatch_IsApplicable verifies a matching Perspective passes.
-func TestIsApplicable_PerspectiveMatch_IsApplicable(t *testing.T) {
-	def := model.ResourceDefinition{Perspective: "system-instance"}
-	od := model.OverlayDefinition{Overlay: model.Overlay{Target: &model.Target{}, Perspective: "system-instance"}}
-	if !IsApplicable(def, od) {
-		t.Error("expected overlay to be applicable when Perspective matches")
-	}
-}
-
-// TestIsApplicable_PerspectiveMismatch_IsNotApplicable verifies a mismatched Perspective is rejected.
-func TestIsApplicable_PerspectiveMismatch_IsNotApplicable(t *testing.T) {
-	def := model.ResourceDefinition{Perspective: "system-instance"}
-	od := model.OverlayDefinition{Overlay: model.Overlay{Target: &model.Target{}, Perspective: "system-type"}}
-	if IsApplicable(def, od) {
-		t.Error("expected overlay to not be applicable when Perspective does not match")
-	}
-}
-
-// TestIsApplicable_DefinitionTypeMatch_IsApplicable verifies a matching DefinitionType passes.
-func TestIsApplicable_DefinitionTypeMatch_IsApplicable(t *testing.T) {
-	def := model.ResourceDefinition{DefinitionType: "openapi-v3"}
-	od := model.OverlayDefinition{Overlay: model.Overlay{Target: &model.Target{DefinitionType: "openapi-v3"}}}
-	if !IsApplicable(def, od) {
-		t.Error("expected overlay to be applicable when DefinitionType matches")
-	}
-}
-
-// TestIsApplicable_DefinitionTypeMismatch_IsNotApplicable verifies a mismatched DefinitionType is rejected.
-func TestIsApplicable_DefinitionTypeMismatch_IsNotApplicable(t *testing.T) {
-	def := model.ResourceDefinition{DefinitionType: "openapi-v3"}
-	od := model.OverlayDefinition{Overlay: model.Overlay{Target: &model.Target{DefinitionType: "asyncapi-v2"}}}
-	if IsApplicable(def, od) {
-		t.Error("expected overlay to not be applicable when DefinitionType does not match")
-	}
-}
-
-// TestIsApplicable_AllConstraintsMatch_IsApplicable verifies that an overlay
-// with every constraint set passes when all match.
-func TestIsApplicable_AllConstraintsMatch_IsApplicable(t *testing.T) {
-	def := model.ResourceDefinition{
-		URL:            "https://example.com/api.json",
-		OrdID:          "sap.x:api:1.0.0",
-		Perspective:    "system-instance",
-		DefinitionType: "openapi-v3",
-	}
-	od := model.OverlayDefinition{Overlay: model.Overlay{
-		Perspective: "system-instance",
-		Target: &model.Target{
-			URL:            "https://example.com/api.json",
-			OrdID:          "sap.x:api:1.0.0",
-			DefinitionType: "openapi-v3",
-		},
-	}}
-	if !IsApplicable(def, od) {
-		t.Error("expected overlay to be applicable when all constraints match")
-	}
-}
-
-// TestIsApplicable_PartialMatch_OneConstraintFails_IsNotApplicable verifies that
-// a single failing constraint rejects an otherwise matching overlay.
-func TestIsApplicable_PartialMatch_OneConstraintFails_IsNotApplicable(t *testing.T) {
-	def := model.ResourceDefinition{
-		URL:   "https://example.com/api.json",
-		OrdID: "sap.x:api:1.0.0",
-	}
-	od := model.OverlayDefinition{Overlay: model.Overlay{
-		Target: &model.Target{
-			URL:   "https://example.com/api.json",
-			OrdID: "sap.x:api:2.0.0", // mismatch
-		},
-	}}
-	if IsApplicable(def, od) {
-		t.Error("expected overlay to not be applicable when one constraint does not match")
+func TestIsApplicable_PurposeSelection(t *testing.T) {
+	for _, tc := range []struct {
+		name, input, target string
+		want                bool
+	}{
+		{name: "primary input", want: true},
+		{name: "omitted purpose excludes enriched input", input: "ord:ai-enrichment"},
+		{name: "matching enriched input", input: "ord:ai-enrichment", target: "ord:ai-enrichment", want: true},
+		{name: "purpose excludes primary input", target: "ord:ai-enrichment"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			def := model.ResourceDefinition{OrdID: "sap.example:apiResource:Example:v1", DefinitionType: "openapi-v3", MediaType: "application/json", Visibility: "public", Purpose: tc.input}
+			target := targetFor(def)
+			target.ResourceDefinition.Purpose = tc.target
+			overlay := model.Overlay{Purpose: "ord:agent-security-permissions", Visibility: "internal", Targets: []model.OverlayResourceTarget{target}}
+			if got := IsApplicable(overlay, def); got != tc.want {
+				t.Errorf("IsApplicable = %v, want %v", got, tc.want)
+			}
+		})
 	}
 }
 
 // ============================================================================
-// Apply — filtering behaviour
+// Apply — single-overlay behaviour
 // ============================================================================
 
-// TestApply_EmptyOverlayList_ReturnsEmptyResults verifies no results for an empty list.
-func TestApply_EmptyOverlayList_ReturnsEmptyResults(t *testing.T) {
+func TestApply_EmptyOverlay_ReturnsOriginalContent(t *testing.T) {
 	def := defFor("internal/processor/json/testdata/mcp_server_card.json", "application/json")
-	results, err := Apply(def, []model.OverlayDefinition{})
+	result, err := Apply(model.Overlay{Visibility: "public"}, def)
 	if err != nil {
-		t.Fatalf("Apply: unexpected error: %v", err)
+		t.Fatalf("Apply: %v", err)
 	}
-	testutils.AssertEmpty(t, results)
+	testutils.AssertDeepEquals(t,
+		testutils.UnmarshalResult[map[string]any](t, def.MediaType, def.Content),
+		testutils.UnmarshalResult[map[string]any](t, result.MediaType, result.Content))
 }
 
-// TestApply_NoMatchingOverlays_ReturnsEmptyResults verifies that overlays
-// filtered out by IsApplicable produce no results.
-func TestApply_NoMatchingOverlays_ReturnsEmptyResults(t *testing.T) {
-	def := defFor("internal/processor/json/testdata/mcp_server_card.json", "application/json")
-	def.URL = "https://example.com/api.json"
-
-	od := testutils.OnePatch("merge", model.Selector{Root: utils.Ptr(true)}, map[string]any{"x": 1})
-	od.Overlay.Target = &model.Target{URL: "https://other.com/api.json"}
-
-	results, err := Apply(def, []model.OverlayDefinition{od})
-	if err != nil {
-		t.Fatalf("Apply: unexpected error: %v", err)
+func TestApply_ApplicabilityCheckedByCaller(t *testing.T) {
+	def := model.ResourceDefinition{OrdID: "sap.example:apiResource:Example:v1", MediaType: "application/json", Content: "{}"}
+	overlay := testutils.OnePatch("merge", model.Selector{JSONPath: "$"}, map[string]any{"x-applied": true})
+	overlay.Targets = []model.OverlayResourceTarget{targetFor(def)}
+	overlay.Targets[0].OrdID = "sap.example:apiResource:Other:v1"
+	if IsApplicable(overlay, def) {
+		t.Fatal("mismatched overlay should not be applicable")
 	}
-	testutils.AssertEmpty(t, results)
-}
-
-// TestApply_MultipleOverlays_OnlyMatchingApplied verifies that among several
-// overlays only those passing IsApplicable produce results.
-func TestApply_MultipleOverlays_OnlyMatchingApplied(t *testing.T) {
-	def := defFor("internal/processor/json/testdata/mcp_server_card.json", "application/json")
-	def.URL = "https://example.com/api.json"
-
-	matching := testutils.OnePatch("merge", model.Selector{Root: utils.Ptr(true)}, map[string]any{"x": 1})
-	matching.Overlay.Target = &model.Target{URL: "https://example.com/api.json"}
-
-	nonMatching := testutils.OnePatch("merge", model.Selector{Root: utils.Ptr(true)}, map[string]any{"x": 2})
-	nonMatching.Overlay.Target = &model.Target{URL: "https://other.com/api.json"}
-
-	results, err := Apply(def, []model.OverlayDefinition{matching, nonMatching})
+	result, err := Apply(overlay, def)
 	if err != nil {
-		t.Fatalf("Apply: unexpected error: %v", err)
+		t.Fatalf("Apply: %v", err)
 	}
-	if len(results) != 1 {
-		t.Fatalf("expected 1 result, got %d", len(results))
+	doc := testutils.UnmarshalResult[map[string]any](t, result.MediaType, result.Content)
+	if doc["x-applied"] != true {
+		t.Error("Apply must apply the supplied overlay independently of target selection")
 	}
 }
 
-// TestApply_MultipleMatchingOverlays_AllProduceResults verifies that each
-// matching overlay produces its own independent result entry.
-func TestApply_MultipleMatchingOverlays_AllProduceResults(t *testing.T) {
-	def := defFor("internal/processor/json/testdata/mcp_server_card.json", "application/json")
-
-	od1 := testutils.OnePatch("merge", model.Selector{Root: utils.Ptr(true)}, map[string]any{"x-first": true})
-	od1.Overlay.Target = &model.Target{}
-	od2 := testutils.OnePatch("merge", model.Selector{Root: utils.Ptr(true)}, map[string]any{"x-second": true})
-	od2.Overlay.Target = &model.Target{}
-
-	results, err := Apply(def, []model.OverlayDefinition{od1, od2})
-	if err != nil {
-		t.Fatalf("Apply: unexpected error: %v", err)
+func TestApply_SeparateCalls_ProduceIndependentResults(t *testing.T) {
+	def := model.ResourceDefinition{MediaType: "application/json", Content: "{}"}
+	first := testutils.OnePatch("merge", model.Selector{JSONPath: "$"}, map[string]any{"x-first": true})
+	second := testutils.OnePatch("merge", model.Selector{JSONPath: "$"}, map[string]any{"x-second": true})
+	for _, tc := range []struct {
+		overlay         model.Overlay
+		present, absent string
+	}{
+		{first, "x-first", "x-second"}, {second, "x-second", "x-first"},
+	} {
+		result, err := Apply(tc.overlay, def)
+		if err != nil {
+			t.Fatalf("Apply: %v", err)
+		}
+		doc := testutils.UnmarshalResult[map[string]any](t, result.MediaType, result.Content)
+		if doc[tc.present] != true {
+			t.Errorf("missing %s", tc.present)
+		}
+		if _, ok := doc[tc.absent]; ok {
+			t.Errorf("unexpected %s from another overlay", tc.absent)
+		}
 	}
-	if len(results) != 2 {
-		t.Fatalf("expected 2 results, got %d", len(results))
+}
+
+func TestApply_InvalidContent_ReturnsFatalError(t *testing.T) {
+	result, err := Apply(testutils.NoPatches(), model.ResourceDefinition{MediaType: "application/json", Content: "{invalid"})
+	if err == nil {
+		t.Fatal("expected invalid content to return an error")
+	}
+	if err.Severity() != errors.Severity_Fatal {
+		t.Errorf("severity = %v, want fatal", err.Severity())
+	}
+	if result.Content != "" {
+		t.Error("panic must not return a successful result")
 	}
 }
 
@@ -250,8 +178,8 @@ func TestApply_OriginalDefinitionNotMutated(t *testing.T) {
 	def := defFor("internal/processor/json/testdata/mcp_server_card.json", "application/json")
 	originalContent := def.Content
 	od := testutils.OnePatch("merge", model.Selector{Root: utils.Ptr(true)}, map[string]any{"x-applied": true})
-	od.Overlay.Target = &model.Target{}
-	if _, err := Apply(def, []model.OverlayDefinition{od}); err != nil {
+	od.Targets = []model.OverlayResourceTarget{targetFor(def)}
+	if _, err := Apply(od, def); err != nil {
 		t.Fatalf("Apply: %v", err)
 	}
 	if def.Content != originalContent {
@@ -264,8 +192,8 @@ func TestApply_OriginalDefinitionNotMutated(t *testing.T) {
 func TestApply_UnsupportedMediaType_ReturnsError(t *testing.T) {
 	def := model.ResourceDefinition{Content: `{}`, MediaType: "application/x-unknown"}
 	od := testutils.OnePatch("merge", model.Selector{Root: utils.Ptr(true)}, map[string]any{"x": 1})
-	od.Overlay.Target = &model.Target{}
-	if _, err := Apply(def, []model.OverlayDefinition{od}); err == nil {
+	od.Targets = []model.OverlayResourceTarget{targetFor(def)}
+	if _, err := Apply(od, def); err == nil {
 		t.Error("expected an error for unsupported media type, got nil")
 	}
 }
@@ -275,8 +203,8 @@ func TestApply_UnsupportedMediaType_ReturnsError(t *testing.T) {
 func TestApply_UnsupportedSelector_ReturnsError(t *testing.T) {
 	def := defFor("internal/processor/json/testdata/mcp_server_card.json", "application/json")
 	od := testutils.OnePatch("merge", model.Selector{EntityType: "Unsupported"}, map[string]any{"x": 1})
-	od.Overlay.Target = &model.Target{}
-	if _, err := Apply(def, []model.OverlayDefinition{od}); err == nil {
+	od.Targets = []model.OverlayResourceTarget{targetFor(def)}
+	if _, err := Apply(od, def); err == nil {
 		t.Error("expected an error for unsupported selector on JSON processor, got nil")
 	}
 }
@@ -343,8 +271,8 @@ func TestApply_JSON_MultiPatch_RealisticOverlaySequence(t *testing.T) {
 	testutils.AssertDeepEquals(
 		t,
 		loadExpected("internal/processor/json/testdata/integration/multi_patch_expected.json"),
-		applyOne(t, def, model.OverlayDefinition{
-			Overlay: model.Overlay{Patches: []model.Patch{
+		applyOne(t, def, model.Overlay{
+			Definitions: []model.OverlayDefinition{{Overlay: model.OrdOverlay{Patches: []model.Patch{
 				{
 					Action:   "merge",
 					Selector: &model.Selector{JSONPath: "$"},
@@ -371,7 +299,7 @@ func TestApply_JSON_MultiPatch_RealisticOverlaySequence(t *testing.T) {
 					Selector: &model.Selector{Root: utils.Ptr(true)},
 					Data:     map[string]any{"x-sap-stateInfo": map[string]any{"state": "Active"}},
 				},
-			}},
+			}}}},
 		}),
 	)
 }
@@ -496,8 +424,8 @@ func TestApply_OpenAPI_MultiPatch_RealisticOverlaySequence(t *testing.T) {
 			testutils.AssertDeepEquals(
 				t,
 				loadExpected(fmt.Sprintf("internal/processor/openapi/testdata/integration/multi_patch_expected.%s", format)),
-				applyOne(t, def, model.OverlayDefinition{
-					Overlay: model.Overlay{Patches: []model.Patch{
+				applyOne(t, def, model.Overlay{
+					Definitions: []model.OverlayDefinition{{Overlay: model.OrdOverlay{Patches: []model.Patch{
 						{
 							Action:   "merge",
 							Selector: &model.Selector{JSONPath: "$.info"},
@@ -537,7 +465,7 @@ func TestApply_OpenAPI_MultiPatch_RealisticOverlaySequence(t *testing.T) {
 								"example":     "pet-42",
 							},
 						},
-					}},
+					}}}},
 				}),
 			)
 		})
@@ -600,8 +528,8 @@ func TestApply_CSN_MultiPatch_RealisticOverlaySequence(t *testing.T) {
 	testutils.AssertDeepEquals(
 		t,
 		loadExpected("internal/processor/csn/testdata/integration/multi_patch_expected.json"),
-		applyOne(t, def, model.OverlayDefinition{
-			Overlay: model.Overlay{Patches: []model.Patch{
+		applyOne(t, def, model.Overlay{
+			Definitions: []model.OverlayDefinition{{Overlay: model.OrdOverlay{Patches: []model.Patch{
 				{
 					Action:   "merge",
 					Selector: &model.Selector{EntityType: "FlightConnection"},
@@ -627,7 +555,7 @@ func TestApply_CSN_MultiPatch_RealisticOverlaySequence(t *testing.T) {
 						"length":              int64(40),
 					},
 				},
-			}},
+			}}}},
 		}),
 	)
 }

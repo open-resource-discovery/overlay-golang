@@ -53,12 +53,13 @@ func TestNewOverlayProcessor_InvalidYAML_ReturnsError(t *testing.T) {
 
 func TestApply_OutputFields_PurposeAndVisibilitySet(t *testing.T) {
 	p := newProcessor(t, mcpContent)
-	rd, err := p.Apply(model.OverlayDefinition{
+	rd, err := p.Apply(model.Overlay{Visibility: "public",
 		Purpose: "test-purpose",
-		Overlay: model.Overlay{
-			Visibility: "public",
-			Patches:    []model.Patch{},
-		},
+
+		Definitions: []model.OverlayDefinition{{Overlay: model.OrdOverlay{
+
+			Patches: []model.Patch{},
+		}}},
 	})
 	if err != nil {
 		t.Fatalf("Apply: %v", err)
@@ -76,20 +77,16 @@ func TestApply_OutputFields_OriginalDefinitionFieldsPreserved(t *testing.T) {
 		Content:    mcpContent,
 		MediaType:  "application/yaml",
 		OrdID:      "sap.sm:resourceDefinition:mcp-server-card:v1",
-		URL:        "https://example.com/mcp-server-card.yaml",
 		Visibility: "internal",
 	})
-	rd, err := p.Apply(model.OverlayDefinition{
-		Overlay: model.Overlay{Visibility: "public", Patches: []model.Patch{}},
+	rd, err := p.Apply(model.Overlay{Visibility: "public",
+		Definitions: []model.OverlayDefinition{{Overlay: model.OrdOverlay{Patches: []model.Patch{}}}},
 	})
 	if err != nil {
 		t.Fatalf("Apply: %v", err)
 	}
 	if rd.OrdID != "sap.sm:resourceDefinition:mcp-server-card:v1" {
 		t.Errorf("OrdID: got %q, want original value", rd.OrdID)
-	}
-	if rd.URL != "https://example.com/mcp-server-card.yaml" {
-		t.Errorf("URL: got %q, want original value", rd.URL)
 	}
 	// Visibility comes from the overlay, not the original definition.
 	if rd.Visibility != "public" {
@@ -101,8 +98,8 @@ func TestApply_OutputFields_OriginalDefinitionFieldsPreserved(t *testing.T) {
 
 func TestApply_NoPatch_ContentUnchanged(t *testing.T) {
 	p := newProcessor(t, mcpContent)
-	result := testutils.ApplyAndParse(t, p, model.OverlayDefinition{
-		Overlay: model.Overlay{Patches: []model.Patch{}},
+	result := testutils.ApplyAndParse(t, p, model.Overlay{
+		Definitions: []model.OverlayDefinition{{Overlay: model.OrdOverlay{Patches: []model.Patch{}}}},
 	})
 	if !reflect.DeepEqual(result["name"], mcpDoc["name"]) {
 		t.Error("content changed without any patches")
@@ -116,19 +113,19 @@ func TestApply_NoPatch_ContentUnchanged(t *testing.T) {
 func TestApply_DoesNotMutateOriginal(t *testing.T) {
 	p := newProcessor(t, mcpContent)
 	// First Apply modifies _meta.
-	testutils.ApplyAndParse(t, p, model.OverlayDefinition{
-		Overlay: model.Overlay{Patches: []model.Patch{
+	testutils.ApplyAndParse(t, p, model.Overlay{
+		Definitions: []model.OverlayDefinition{{Overlay: model.OrdOverlay{Patches: []model.Patch{
 			{
 				Action:   "merge",
 				Selector: &model.Selector{JSONPath: "$._meta"},
 				Data:     map[string]any{"mutated": true},
 			},
-		}},
+		}}}},
 	})
 	// Second Apply with no patches must return the original document — internal
 	// state must not have been modified by the first call.
-	result := testutils.ApplyAndParse(t, p, model.OverlayDefinition{
-		Overlay: model.Overlay{Patches: []model.Patch{}},
+	result := testutils.ApplyAndParse(t, p, model.Overlay{
+		Definitions: []model.OverlayDefinition{{Overlay: model.OrdOverlay{Patches: []model.Patch{}}}},
 	})
 	meta := testutils.Get(t, result, "_meta").(map[string]any)
 	if _, ok := meta["mutated"]; ok {
@@ -140,14 +137,14 @@ func TestApply_DoesNotMutateOriginal(t *testing.T) {
 
 func TestApply_Merge_TopLevel_AddsKey(t *testing.T) {
 	p := newProcessor(t, mcpContent)
-	result := testutils.ApplyAndParse(t, p, model.OverlayDefinition{
-		Overlay: model.Overlay{Patches: []model.Patch{
+	result := testutils.ApplyAndParse(t, p, model.Overlay{
+		Definitions: []model.OverlayDefinition{{Overlay: model.OrdOverlay{Patches: []model.Patch{
 			{
 				Action:   "merge",
 				Selector: &model.Selector{JSONPath: "$"},
 				Data:     map[string]any{"overlay": "applied"},
 			},
-		}},
+		}}}},
 	})
 	if result["overlay"] != "applied" {
 		t.Errorf("overlay: got %v, want %q", result["overlay"], "applied")
@@ -156,14 +153,14 @@ func TestApply_Merge_TopLevel_AddsKey(t *testing.T) {
 
 func TestApply_Merge_NestedObject_AddsKey(t *testing.T) {
 	p := newProcessor(t, mcpContent)
-	result := testutils.ApplyAndParse(t, p, model.OverlayDefinition{
-		Overlay: model.Overlay{Patches: []model.Patch{
+	result := testutils.ApplyAndParse(t, p, model.Overlay{
+		Definitions: []model.OverlayDefinition{{Overlay: model.OrdOverlay{Patches: []model.Patch{
 			{
 				Action:   "merge",
 				Selector: &model.Selector{JSONPath: "$._meta"},
 				Data:     map[string]any{"sap/owner": "team-x"},
 			},
-		}},
+		}}}},
 	})
 	if got := testutils.Get(t, result, "_meta", "sap/owner"); got != "team-x" {
 		t.Errorf("_meta.sap/owner: got %v, want %q", got, "team-x")
@@ -172,14 +169,14 @@ func TestApply_Merge_NestedObject_AddsKey(t *testing.T) {
 
 func TestApply_Merge_NestedObject_PreservesExistingKeys(t *testing.T) {
 	p := newProcessor(t, mcpContent)
-	result := testutils.ApplyAndParse(t, p, model.OverlayDefinition{
-		Overlay: model.Overlay{Patches: []model.Patch{
+	result := testutils.ApplyAndParse(t, p, model.Overlay{
+		Definitions: []model.OverlayDefinition{{Overlay: model.OrdOverlay{Patches: []model.Patch{
 			{
 				Action:   "merge",
 				Selector: &model.Selector{JSONPath: "$._meta"},
 				Data:     map[string]any{"sap/owner": "team-x"},
 			},
-		}},
+		}}}},
 	})
 	// The pre-existing key must still be present after the merge.
 	if got := testutils.Get(t, result, "_meta", "sap/category"); got != "TBD" {
@@ -189,14 +186,14 @@ func TestApply_Merge_NestedObject_PreservesExistingKeys(t *testing.T) {
 
 func TestApply_Merge_ExistingKey_Overwrites(t *testing.T) {
 	p := newProcessor(t, mcpContent)
-	result := testutils.ApplyAndParse(t, p, model.OverlayDefinition{
-		Overlay: model.Overlay{Patches: []model.Patch{
+	result := testutils.ApplyAndParse(t, p, model.Overlay{
+		Definitions: []model.OverlayDefinition{{Overlay: model.OrdOverlay{Patches: []model.Patch{
 			{
 				Action:   "merge",
 				Selector: &model.Selector{JSONPath: "$._meta"},
 				Data:     map[string]any{"sap/category": "AI"},
 			},
-		}},
+		}}}},
 	})
 	if got := testutils.Get(t, result, "_meta", "sap/category"); got != "AI" {
 		t.Errorf("_meta.sap/category: got %v, want %q", got, "AI")
@@ -205,14 +202,14 @@ func TestApply_Merge_ExistingKey_Overwrites(t *testing.T) {
 
 func TestApply_Merge_ArrayElement_AddsKey(t *testing.T) {
 	p := newProcessor(t, mcpContent)
-	result := testutils.ApplyAndParse(t, p, model.OverlayDefinition{
-		Overlay: model.Overlay{Patches: []model.Patch{
+	result := testutils.ApplyAndParse(t, p, model.Overlay{
+		Definitions: []model.OverlayDefinition{{Overlay: model.OrdOverlay{Patches: []model.Patch{
 			{
 				Action:   "merge",
 				Selector: &model.Selector{JSONPath: "$.tools[0]"},
 				Data:     map[string]any{"deprecated": true},
 			},
-		}},
+		}}}},
 	})
 	tool := testutils.FindByName(t, result["tools"].([]any), "catalogservice-books-read")
 	if tool["deprecated"] != true {
@@ -222,14 +219,14 @@ func TestApply_Merge_ArrayElement_AddsKey(t *testing.T) {
 
 func TestApply_Merge_RootSelector_AddsKey(t *testing.T) {
 	p := newProcessor(t, "name: test\nversion: \"1.0\"\n")
-	result := testutils.ApplyAndParse(t, p, model.OverlayDefinition{
-		Overlay: model.Overlay{Patches: []model.Patch{
+	result := testutils.ApplyAndParse(t, p, model.Overlay{
+		Definitions: []model.OverlayDefinition{{Overlay: model.OrdOverlay{Patches: []model.Patch{
 			{
 				Action:   "merge",
 				Selector: &model.Selector{Root: utils.Ptr(true)},
 				Data:     map[string]any{"overlay": "applied"},
 			},
-		}},
+		}}}},
 	})
 	if result["overlay"] != "applied" {
 		t.Errorf("overlay: got %v, want %q", result["overlay"], "applied")
@@ -241,8 +238,8 @@ func TestApply_Merge_RootSelector_AddsKey(t *testing.T) {
 
 func TestApply_Merge_MultiplePatches_AllApplied(t *testing.T) {
 	p := newProcessor(t, mcpContent)
-	result := testutils.ApplyAndParse(t, p, model.OverlayDefinition{
-		Overlay: model.Overlay{Patches: []model.Patch{
+	result := testutils.ApplyAndParse(t, p, model.Overlay{
+		Definitions: []model.OverlayDefinition{{Overlay: model.OrdOverlay{Patches: []model.Patch{
 			{
 				Action:   "merge",
 				Selector: &model.Selector{JSONPath: "$._meta"},
@@ -253,7 +250,7 @@ func TestApply_Merge_MultiplePatches_AllApplied(t *testing.T) {
 				Selector: &model.Selector{JSONPath: "$._meta"},
 				Data:     map[string]any{"sap/owner": "team-x"},
 			},
-		}},
+		}}}},
 	})
 	if got := testutils.Get(t, result, "_meta", "sap/category"); got != "AI" {
 		t.Errorf("sap/category: got %v, want %q", got, "AI")
@@ -267,14 +264,14 @@ func TestApply_Merge_MultiplePatches_AllApplied(t *testing.T) {
 
 func TestApply_Update_NestedObject_ReplacesNode(t *testing.T) {
 	p := newProcessor(t, mcpContent)
-	result := testutils.ApplyAndParse(t, p, model.OverlayDefinition{
-		Overlay: model.Overlay{Patches: []model.Patch{
+	result := testutils.ApplyAndParse(t, p, model.Overlay{
+		Definitions: []model.OverlayDefinition{{Overlay: model.OrdOverlay{Patches: []model.Patch{
 			{
 				Action:   "update",
 				Selector: &model.Selector{JSONPath: "$._meta"},
 				Data:     map[string]any{"sap/category": "replaced"},
 			},
-		}},
+		}}}},
 	})
 	meta := testutils.Get(t, result, "_meta").(map[string]any)
 	if got := meta["sap/category"]; got != "replaced" {
@@ -288,14 +285,14 @@ func TestApply_Update_NestedObject_ReplacesNode(t *testing.T) {
 
 func TestApply_Update_Root_ReplacesEntireDocument(t *testing.T) {
 	p := newProcessor(t, "name: old\nversion: \"1.0\"\n")
-	result := testutils.ApplyAndParse(t, p, model.OverlayDefinition{
-		Overlay: model.Overlay{Patches: []model.Patch{
+	result := testutils.ApplyAndParse(t, p, model.Overlay{
+		Definitions: []model.OverlayDefinition{{Overlay: model.OrdOverlay{Patches: []model.Patch{
 			{
 				Action:   "update",
 				Selector: &model.Selector{Root: utils.Ptr(true)},
 				Data:     map[string]any{"name": "new"},
 			},
-		}},
+		}}}},
 	})
 	if result["name"] != "new" {
 		t.Errorf("name: got %v, want %q", result["name"], "new")
@@ -312,14 +309,14 @@ func TestApply_Remove_LeafKey_DeletesKey(t *testing.T) {
 	// data value for the target key. PatchDecomposer converts the nil value into
 	// a leaf patch whose selector points directly at the key.
 	p := newProcessor(t, mcpContent)
-	result := testutils.ApplyAndParse(t, p, model.OverlayDefinition{
-		Overlay: model.Overlay{Patches: []model.Patch{
+	result := testutils.ApplyAndParse(t, p, model.Overlay{
+		Definitions: []model.OverlayDefinition{{Overlay: model.OrdOverlay{Patches: []model.Patch{
 			{
 				Action:   "remove",
 				Selector: &model.Selector{JSONPath: "$._meta"},
 				Data:     map[string]any{"sap/category": nil},
 			},
-		}},
+		}}}},
 	})
 	meta := testutils.Get(t, result, "_meta").(map[string]any)
 	if _, exists := meta["sap/category"]; exists {
@@ -331,14 +328,14 @@ func TestApply_Remove_EmptyData_IsNoOp(t *testing.T) {
 	// PatchDecomposer produces zero patches for a remove with empty Data, so the
 	// node is left unchanged.
 	p := newProcessor(t, mcpContent)
-	result := testutils.ApplyAndParse(t, p, model.OverlayDefinition{
-		Overlay: model.Overlay{Patches: []model.Patch{
+	result := testutils.ApplyAndParse(t, p, model.Overlay{
+		Definitions: []model.OverlayDefinition{{Overlay: model.OrdOverlay{Patches: []model.Patch{
 			{
 				Action:   "remove",
 				Selector: &model.Selector{JSONPath: "$._meta"},
 				Data:     map[string]any{},
 			},
-		}},
+		}}}},
 	})
 	if _, exists := result["_meta"]; !exists {
 		t.Error("_meta was unexpectedly removed (remove with empty Data should be a no-op)")
@@ -349,14 +346,14 @@ func TestApply_Remove_NilData_RemovesTargetedNode(t *testing.T) {
 	// nil Data is fast-pathed (returns original patch), so the selector itself
 	// is resolved and the matched node is deleted.
 	p := newProcessor(t, mcpContent)
-	result := testutils.ApplyAndParse(t, p, model.OverlayDefinition{
-		Overlay: model.Overlay{Patches: []model.Patch{
+	result := testutils.ApplyAndParse(t, p, model.Overlay{
+		Definitions: []model.OverlayDefinition{{Overlay: model.OrdOverlay{Patches: []model.Patch{
 			{
 				Action:   "remove",
 				Selector: &model.Selector{JSONPath: "$._meta"},
 				Data:     nil,
 			},
-		}},
+		}}}},
 	})
 	if _, exists := result["_meta"]; exists {
 		t.Error("_meta should have been removed when Data is nil")
@@ -365,14 +362,14 @@ func TestApply_Remove_NilData_RemovesTargetedNode(t *testing.T) {
 
 func TestApply_RootSelector_Remove_ReturnsError(t *testing.T) {
 	p := newProcessor(t, mcpContent)
-	_, err := p.Apply(model.OverlayDefinition{
-		Overlay: model.Overlay{Patches: []model.Patch{
+	_, err := p.Apply(model.Overlay{
+		Definitions: []model.OverlayDefinition{{Overlay: model.OrdOverlay{Patches: []model.Patch{
 			{
 				Action:   "remove",
 				Selector: &model.Selector{Root: utils.Ptr(true)},
 				Data:     nil,
 			},
-		}},
+		}}}},
 	})
 	if err == nil {
 		t.Fatal("expected root remove to return an error")
@@ -383,12 +380,12 @@ func TestApply_RootSelector_Remove_ReturnsError(t *testing.T) {
 
 func TestApply_PatchesAppliedInOrder(t *testing.T) {
 	p := newProcessor(t, mcpContent)
-	result := testutils.ApplyAndParse(t, p, model.OverlayDefinition{
-		Overlay: model.Overlay{Patches: []model.Patch{
+	result := testutils.ApplyAndParse(t, p, model.Overlay{
+		Definitions: []model.OverlayDefinition{{Overlay: model.OrdOverlay{Patches: []model.Patch{
 			{Action: "merge", Selector: &model.Selector{JSONPath: "$._meta"}, Data: map[string]any{"sap/category": "a"}},
 			{Action: "merge", Selector: &model.Selector{JSONPath: "$._meta"}, Data: map[string]any{"sap/category": "b"}},
 			{Action: "merge", Selector: &model.Selector{JSONPath: "$._meta"}, Data: map[string]any{"sap/category": "c"}},
-		}},
+		}}}},
 	})
 	if got := testutils.Get(t, result, "_meta", "sap/category"); got != "c" {
 		t.Errorf("sap/category: got %v, want %q", got, "c")
@@ -400,12 +397,12 @@ func TestApply_MixedActions_AppliedInOrder(t *testing.T) {
 	// The remove target (sap/category) must exist in the original document
 	// because Decompose resolves selectors against the live content at that point.
 	p := newProcessor(t, mcpContent)
-	result := testutils.ApplyAndParse(t, p, model.OverlayDefinition{
-		Overlay: model.Overlay{Patches: []model.Patch{
+	result := testutils.ApplyAndParse(t, p, model.Overlay{
+		Definitions: []model.OverlayDefinition{{Overlay: model.OrdOverlay{Patches: []model.Patch{
 			{Action: "merge", Selector: &model.Selector{JSONPath: "$._meta"}, Data: map[string]any{"sap/category": "first"}},
 			{Action: "remove", Selector: &model.Selector{JSONPath: "$._meta"}, Data: map[string]any{"sap/category": nil}},
 			{Action: "merge", Selector: &model.Selector{JSONPath: "$._meta"}, Data: map[string]any{"sap/category": "final"}},
-		}},
+		}}}},
 	})
 	if got := testutils.Get(t, result, "_meta", "sap/category"); got != "final" {
 		t.Errorf("sap/category: got %v, want %q", got, "final")
@@ -416,14 +413,14 @@ func TestApply_MixedActions_AppliedInOrder(t *testing.T) {
 
 func TestApply_UnknownAction_ReturnsError(t *testing.T) {
 	p := newProcessor(t, mcpContent)
-	_, err := p.Apply(model.OverlayDefinition{
-		Overlay: model.Overlay{Patches: []model.Patch{
+	_, err := p.Apply(model.Overlay{
+		Definitions: []model.OverlayDefinition{{Overlay: model.OrdOverlay{Patches: []model.Patch{
 			{
 				Action:   "upsert",
 				Selector: &model.Selector{JSONPath: "$._meta"},
 				Data:     map[string]any{"sap/category": nil},
 			},
-		}},
+		}}}},
 	})
 	if err == nil {
 		t.Fatal("expected error for unknown action, got nil")
@@ -434,14 +431,14 @@ func TestApply_JSONPath_NotFound_Merge_CreatesNode(t *testing.T) {
 	// JSONPath selectors may now point to non-existing parts of the document.
 	// A merge via a non-existent path creates the node rather than being a no-op.
 	p := newProcessor(t, mcpContent)
-	result := testutils.ApplyAndParse(t, p, model.OverlayDefinition{
-		Overlay: model.Overlay{Patches: []model.Patch{
+	result := testutils.ApplyAndParse(t, p, model.Overlay{
+		Definitions: []model.OverlayDefinition{{Overlay: model.OrdOverlay{Patches: []model.Patch{
 			{
 				Action:   "merge",
 				Selector: &model.Selector{JSONPath: "$.nonexistent"},
 				Data:     map[string]any{"key": "created"},
 			},
-		}},
+		}}}},
 	})
 	node, exists := result["nonexistent"]
 	if !exists {
@@ -459,14 +456,14 @@ func TestApply_JSONPath_NotFound_Merge_CreatesNode(t *testing.T) {
 func TestApply_JSONPath_NotFound_Update_CreatesNode(t *testing.T) {
 	// An update via a non-existent JSONPath creates the node rather than being a no-op.
 	p := newProcessor(t, mcpContent)
-	result := testutils.ApplyAndParse(t, p, model.OverlayDefinition{
-		Overlay: model.Overlay{Patches: []model.Patch{
+	result := testutils.ApplyAndParse(t, p, model.Overlay{
+		Definitions: []model.OverlayDefinition{{Overlay: model.OrdOverlay{Patches: []model.Patch{
 			{
 				Action:   "update",
 				Selector: &model.Selector{JSONPath: "$.newnode"},
 				Data:     map[string]any{"key": "value"},
 			},
-		}},
+		}}}},
 	})
 	node, exists := result["newnode"]
 	if !exists {
@@ -483,14 +480,14 @@ func TestApply_JSONPath_NotFound_Update_CreatesNode(t *testing.T) {
 
 func TestApply_InvalidJSONPath_ReturnsError(t *testing.T) {
 	p := newProcessor(t, mcpContent)
-	_, err := p.Apply(model.OverlayDefinition{
-		Overlay: model.Overlay{Patches: []model.Patch{
+	_, err := p.Apply(model.Overlay{
+		Definitions: []model.OverlayDefinition{{Overlay: model.OrdOverlay{Patches: []model.Patch{
 			{
 				Action:   "merge",
 				Selector: &model.Selector{JSONPath: "$$[invalid"},
 				Data:     map[string]any{"key": "val"},
 			},
-		}},
+		}}}},
 	})
 	if err == nil {
 		t.Fatal("expected error for invalid JSONPath syntax, got nil")
@@ -499,14 +496,14 @@ func TestApply_InvalidJSONPath_ReturnsError(t *testing.T) {
 
 func TestApply_UnsupportedSelector_ReturnsError(t *testing.T) {
 	p := newProcessor(t, mcpContent)
-	_, err := p.Apply(model.OverlayDefinition{
-		Overlay: model.Overlay{Patches: []model.Patch{
+	_, err := p.Apply(model.Overlay{
+		Definitions: []model.OverlayDefinition{{Overlay: model.OrdOverlay{Patches: []model.Patch{
 			{
 				Action:   "merge",
 				Selector: &model.Selector{},
 				Data:     map[string]any{"key": "val"},
 			},
-		}},
+		}}}},
 	})
 	if err == nil {
 		t.Fatal("expected error for unsupported (empty) selector, got nil")

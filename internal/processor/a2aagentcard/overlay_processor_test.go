@@ -3,7 +3,6 @@
 package a2aagentcard
 
 import (
-	"encoding/json"
 	"reflect"
 	"testing"
 
@@ -25,7 +24,6 @@ var ficaDoc = testutils.UnmarshalFixture[map[string]any]("testdata/fica_dispute_
 // common test metadata filled in.
 func makeDefinition(content string) model.ResourceDefinition {
 	return model.ResourceDefinition{
-		URL:       "https://example.com/agent.json",
 		OrdID:     "test:resource:agentcard:v1",
 		MediaType: "application/json",
 		Content:   content,
@@ -84,7 +82,7 @@ func TestApply_OutputFields_PurposeAndVisibilitySet(t *testing.T) {
 	p := NewOverlayProcessor(makeDefinition(ficaContent))
 	od := testutils.NoPatches()
 	od.Purpose = "external"
-	od.Overlay.Visibility = "private"
+	od.Visibility = "private"
 
 	rd, err := p.Apply(od)
 	if err != nil {
@@ -100,15 +98,13 @@ func TestApply_OutputFields_PurposeAndVisibilitySet(t *testing.T) {
 
 func TestApply_OutputFields_OriginalDefinitionFieldsPreserved(t *testing.T) {
 	def := model.ResourceDefinition{
-		Content:     ficaContent,
-		MediaType:   "application/json",
-		OrdID:       "ns:resource:card:v1",
-		URL:         "https://example.com/card.json",
-		Perspective: "system-instance",
+		Content:   ficaContent,
+		MediaType: "application/json",
+		OrdID:     "ns:resource:card:v1",
 	}
 	p := NewOverlayProcessor(def)
 	od := testutils.NoPatches()
-	od.Overlay.Visibility = "public"
+	od.Visibility = "public"
 
 	rd, err := p.Apply(od)
 	if err != nil {
@@ -116,12 +112,6 @@ func TestApply_OutputFields_OriginalDefinitionFieldsPreserved(t *testing.T) {
 	}
 	if rd.OrdID != "ns:resource:card:v1" {
 		t.Errorf("OrdID: got %q", rd.OrdID)
-	}
-	if rd.URL != "https://example.com/card.json" {
-		t.Errorf("URL: got %q", rd.URL)
-	}
-	if rd.Perspective != "system-instance" {
-		t.Errorf("Perspective: got %q", rd.Perspective)
 	}
 	// Visibility comes from the overlay, not the original definition.
 	if rd.Visibility != "public" {
@@ -423,12 +413,12 @@ func TestApply_Remove_WithNilDataKey_DeletesLeafViaDecomposer(t *testing.T) {
 
 func TestApply_PatchesAppliedInOrder(t *testing.T) {
 	p := NewOverlayProcessor(makeDefinition(ficaContent))
-	od := model.OverlayDefinition{
-		Overlay: model.Overlay{Patches: []model.Patch{
+	od := model.Overlay{
+		Definitions: []model.OverlayDefinition{{Overlay: model.OrdOverlay{Patches: []model.Patch{
 			{Action: "merge", Selector: &model.Selector{JSONPath: "$.provider"}, Data: map[string]any{"organization": "first"}},
 			{Action: "merge", Selector: &model.Selector{JSONPath: "$.provider"}, Data: map[string]any{"organization": "second"}},
 			{Action: "merge", Selector: &model.Selector{JSONPath: "$.provider"}, Data: map[string]any{"organization": "third"}},
-		}},
+		}}}},
 	}
 	result := testutils.ApplyAndParse(t, p, od)
 	provider := result["provider"].(map[string]any)
@@ -441,12 +431,12 @@ func TestApply_MixedActions_AppliedInOrder(t *testing.T) {
 	// merge adds a key; remove deletes the same key; merge sets a new value.
 	// The remove must target a key that exists in the original doc.
 	p := NewOverlayProcessor(makeDefinition(ficaContent))
-	od := model.OverlayDefinition{
-		Overlay: model.Overlay{Patches: []model.Patch{
+	od := model.Overlay{
+		Definitions: []model.OverlayDefinition{{Overlay: model.OrdOverlay{Patches: []model.Patch{
 			{Action: "merge", Selector: &model.Selector{JSONPath: "$.provider"}, Data: map[string]any{"organization": "step-1"}},
 			{Action: "remove", Selector: &model.Selector{JSONPath: "$.provider"}, Data: map[string]any{"organization": nil}},
 			{Action: "merge", Selector: &model.Selector{JSONPath: "$.provider"}, Data: map[string]any{"organization": "step-3"}},
-		}},
+		}}}},
 	}
 	result := testutils.ApplyAndParse(t, p, od)
 	provider := result["provider"].(map[string]any)
@@ -460,11 +450,11 @@ func TestApply_MultiplePatches_StopsOnFirstError(t *testing.T) {
 	// Decompose produces a patch that reaches apply's default error branch.
 	// The second patch must not be applied.
 	p := NewOverlayProcessor(makeDefinition(ficaContent))
-	od := model.OverlayDefinition{
-		Overlay: model.Overlay{Patches: []model.Patch{
+	od := model.Overlay{
+		Definitions: []model.OverlayDefinition{{Overlay: model.OrdOverlay{Patches: []model.Patch{
 			{Action: "badaction", Selector: &model.Selector{JSONPath: "$"}, Data: map[string]any{"name": nil}},
 			{Action: "merge", Selector: &model.Selector{JSONPath: "$.capabilities"}, Data: map[string]any{"y": 2}},
-		}},
+		}}}},
 	}
 	_, err := p.Apply(od)
 	if err == nil {
@@ -740,12 +730,9 @@ func TestDecompose_NilData_ReturnsOriginalPatchUnchanged(t *testing.T) {
 	// nil Data is fast-pathed alongside merge/update — the original patch is
 	// returned as-is regardless of the action, so the caller sees one patch.
 	patch := model.Patch{
-		Action:      "remove",
-		Description: "test-description",
-		Tags:        []string{"tag-a", "tag-b"},
-		Meta:        map[string]json.RawMessage{"source": json.RawMessage(`"unit-test"`)},
-		Selector:    &model.Selector{JSONPath: "$.provider"},
-		Data:        nil,
+		Action:   "remove",
+		Selector: &model.Selector{JSONPath: "$.provider"},
+		Data:     nil,
 	}
 	result, err := NewOverlayProcessor(makeDefinition(ficaContent)).decompose(ficaDoc, patch)
 	if err != nil {
@@ -756,12 +743,9 @@ func TestDecompose_NilData_ReturnsOriginalPatchUnchanged(t *testing.T) {
 
 func TestDecompose_MergeAction_ReturnsOriginalPatchUnchanged(t *testing.T) {
 	patch := model.Patch{
-		Action:      "merge",
-		Description: "test-description",
-		Tags:        []string{"tag-a", "tag-b"},
-		Meta:        map[string]json.RawMessage{"source": json.RawMessage(`"unit-test"`)},
-		Selector:    &model.Selector{JSONPath: "$.capabilities"},
-		Data:        map[string]any{"streaming": true},
+		Action:   "merge",
+		Selector: &model.Selector{JSONPath: "$.capabilities"},
+		Data:     map[string]any{"streaming": true},
 	}
 	result, err := NewOverlayProcessor(makeDefinition(ficaContent)).decompose(ficaDoc, patch)
 	if err != nil {
@@ -772,12 +756,9 @@ func TestDecompose_MergeAction_ReturnsOriginalPatchUnchanged(t *testing.T) {
 
 func TestDecompose_UpdateAction_ReturnsOriginalPatchUnchanged(t *testing.T) {
 	patch := model.Patch{
-		Action:      "update",
-		Description: "test-description",
-		Tags:        []string{"tag-a", "tag-b"},
-		Meta:        map[string]json.RawMessage{"source": json.RawMessage(`"unit-test"`)},
-		Selector:    &model.Selector{JSONPath: "$.provider"},
-		Data:        map[string]any{"organization": "ACME"},
+		Action:   "update",
+		Selector: &model.Selector{JSONPath: "$.provider"},
+		Data:     map[string]any{"organization": "ACME"},
 	}
 	result, err := NewOverlayProcessor(makeDefinition(ficaContent)).decompose(ficaDoc, patch)
 	if err != nil {
@@ -788,12 +769,9 @@ func TestDecompose_UpdateAction_ReturnsOriginalPatchUnchanged(t *testing.T) {
 
 func TestDecompose_MergeAction_WithRootSelector_ReturnsOriginalPatchUnchanged(t *testing.T) {
 	patch := model.Patch{
-		Action:      "merge",
-		Description: "test-description",
-		Tags:        []string{"tag-a", "tag-b"},
-		Meta:        map[string]json.RawMessage{"source": json.RawMessage(`"unit-test"`)},
-		Selector:    &model.Selector{Root: utils.Ptr(true)},
-		Data:        map[string]any{"overlay": "applied"},
+		Action:   "merge",
+		Selector: &model.Selector{Root: utils.Ptr(true)},
+		Data:     map[string]any{"overlay": "applied"},
 	}
 	result, err := NewOverlayProcessor(makeDefinition(ficaContent)).decompose(ficaDoc, patch)
 	if err != nil {
@@ -804,12 +782,9 @@ func TestDecompose_MergeAction_WithRootSelector_ReturnsOriginalPatchUnchanged(t 
 
 func TestDecompose_MergeAction_EmptyData_ReturnsOriginalPatchUnchanged(t *testing.T) {
 	patch := model.Patch{
-		Action:      "merge",
-		Description: "test-description",
-		Tags:        []string{"tag-a", "tag-b"},
-		Meta:        map[string]json.RawMessage{"source": json.RawMessage(`"unit-test"`)},
-		Selector:    &model.Selector{JSONPath: "$.capabilities"},
-		Data:        map[string]any{},
+		Action:   "merge",
+		Selector: &model.Selector{JSONPath: "$.capabilities"},
+		Data:     map[string]any{},
 	}
 	result, err := NewOverlayProcessor(makeDefinition(ficaContent)).decompose(ficaDoc, patch)
 	if err != nil {
@@ -820,12 +795,9 @@ func TestDecompose_MergeAction_EmptyData_ReturnsOriginalPatchUnchanged(t *testin
 
 func TestDecompose_MergeAction_WithOperationSelector_ReturnsOriginalPatchUnchanged(t *testing.T) {
 	patch := model.Patch{
-		Action:      "merge",
-		Description: "test-description",
-		Tags:        []string{"tag-a", "tag-b"},
-		Meta:        map[string]json.RawMessage{"source": json.RawMessage(`"unit-test"`)},
-		Selector:    &model.Selector{Operation: "dispute-case-resolution"},
-		Data:        map[string]any{"x-custom": "value"},
+		Action:   "merge",
+		Selector: &model.Selector{Operation: "dispute-case-resolution"},
+		Data:     map[string]any{"x-custom": "value"},
 	}
 	result, err := NewOverlayProcessor(makeDefinition(ficaContent)).decompose(ficaDoc, patch)
 	if err != nil {
@@ -838,12 +810,9 @@ func TestDecompose_MergeAction_WithOperationSelector_ReturnsOriginalPatchUnchang
 
 func TestDecompose_RemoveAction_EmptyData_ReturnsEmptySlice(t *testing.T) {
 	result, err := NewOverlayProcessor(makeDefinition(ficaContent)).decompose(ficaDoc, model.Patch{
-		Action:      "remove",
-		Description: "test-description",
-		Tags:        []string{"tag-a", "tag-b"},
-		Meta:        map[string]json.RawMessage{"source": json.RawMessage(`"unit-test"`)},
-		Selector:    &model.Selector{JSONPath: "$.capabilities"},
-		Data:        map[string]any{},
+		Action:   "remove",
+		Selector: &model.Selector{JSONPath: "$.capabilities"},
+		Data:     map[string]any{},
 	})
 	if err != nil {
 		t.Fatalf("Decompose: %v", err)
@@ -854,12 +823,9 @@ func TestDecompose_RemoveAction_EmptyData_ReturnsEmptySlice(t *testing.T) {
 func TestDecompose_RemoveAction_ScalarValue_IsSkipped(t *testing.T) {
 	// Non-nil, non-map values are silently ignored — no patches produced.
 	result, err := NewOverlayProcessor(makeDefinition(ficaContent)).decompose(ficaDoc, model.Patch{
-		Action:      "remove",
-		Description: "test-description",
-		Tags:        []string{"tag-a", "tag-b"},
-		Meta:        map[string]json.RawMessage{"source": json.RawMessage(`"unit-test"`)},
-		Selector:    &model.Selector{JSONPath: "$.capabilities"},
-		Data:        map[string]any{"streaming": "should-be-ignored"},
+		Action:   "remove",
+		Selector: &model.Selector{JSONPath: "$.capabilities"},
+		Data:     map[string]any{"streaming": "should-be-ignored"},
 	})
 	if err != nil {
 		t.Fatalf("Decompose: %v", err)
@@ -869,12 +835,9 @@ func TestDecompose_RemoveAction_ScalarValue_IsSkipped(t *testing.T) {
 
 func TestDecompose_RemoveAction_BoolValue_IsSkipped(t *testing.T) {
 	result, err := NewOverlayProcessor(makeDefinition(ficaContent)).decompose(ficaDoc, model.Patch{
-		Action:      "remove",
-		Description: "test-description",
-		Tags:        []string{"tag-a", "tag-b"},
-		Meta:        map[string]json.RawMessage{"source": json.RawMessage(`"unit-test"`)},
-		Selector:    &model.Selector{JSONPath: "$.capabilities"},
-		Data:        map[string]any{"streaming": true},
+		Action:   "remove",
+		Selector: &model.Selector{JSONPath: "$.capabilities"},
+		Data:     map[string]any{"streaming": true},
 	})
 	if err != nil {
 		t.Fatalf("Decompose: %v", err)
@@ -888,56 +851,41 @@ func TestDecompose_RemoveAction_NilValue_ProducesLeafPatch(t *testing.T) {
 	// A nil data value produces a leaf patch whose selector is the JSONPath
 	// child of the input selector.
 	result, err := NewOverlayProcessor(makeDefinition(ficaContent)).decompose(ficaDoc, model.Patch{
-		Action:      "remove",
-		Description: "test-description",
-		Tags:        []string{"tag-a", "tag-b"},
-		Meta:        map[string]json.RawMessage{"source": json.RawMessage(`"unit-test"`)},
-		Selector:    &model.Selector{JSONPath: "$"},
-		Data:        map[string]any{"name": nil},
+		Action:   "remove",
+		Selector: &model.Selector{JSONPath: "$"},
+		Data:     map[string]any{"name": nil},
 	})
 	if err != nil {
 		t.Fatalf("Decompose: %v", err)
 	}
 	testutils.AssertContainsInOrder(t, result, []model.Patch{
 		{
-			Action:      "remove",
-			Description: "test-description",
-			Tags:        []string{"tag-a", "tag-b"},
-			Meta:        map[string]json.RawMessage{"source": json.RawMessage(`"unit-test"`)},
-			Selector:    &model.Selector{JSONPath: "$.name"},
-			Data:        nil,
+			Action:   "remove",
+			Selector: &model.Selector{JSONPath: "$.name"},
+			Data:     nil,
 		},
 	})
 }
 
 func TestDecompose_RemoveAction_MultipleNilValues_ProducesOneLeafPatchPerKey(t *testing.T) {
 	result, err := NewOverlayProcessor(makeDefinition(ficaContent)).decompose(ficaDoc, model.Patch{
-		Action:      "remove",
-		Description: "test-description",
-		Tags:        []string{"tag-a", "tag-b"},
-		Meta:        map[string]json.RawMessage{"source": json.RawMessage(`"unit-test"`)},
-		Selector:    &model.Selector{JSONPath: "$"},
-		Data:        map[string]any{"name": nil, "version": nil},
+		Action:   "remove",
+		Selector: &model.Selector{JSONPath: "$"},
+		Data:     map[string]any{"name": nil, "version": nil},
 	})
 	if err != nil {
 		t.Fatalf("Decompose: %v", err)
 	}
 	testutils.AssertContainsInAnyOrder(t, result, []model.Patch{
 		{
-			Action:      "remove",
-			Description: "test-description",
-			Tags:        []string{"tag-a", "tag-b"},
-			Meta:        map[string]json.RawMessage{"source": json.RawMessage(`"unit-test"`)},
-			Selector:    &model.Selector{JSONPath: "$.version"},
-			Data:        nil,
+			Action:   "remove",
+			Selector: &model.Selector{JSONPath: "$.version"},
+			Data:     nil,
 		},
 		{
-			Action:      "remove",
-			Description: "test-description",
-			Tags:        []string{"tag-a", "tag-b"},
-			Meta:        map[string]json.RawMessage{"source": json.RawMessage(`"unit-test"`)},
-			Selector:    &model.Selector{JSONPath: "$.name"},
-			Data:        nil,
+			Action:   "remove",
+			Selector: &model.Selector{JSONPath: "$.name"},
+			Data:     nil,
 		},
 	})
 }
@@ -945,11 +893,8 @@ func TestDecompose_RemoveAction_MultipleNilValues_ProducesOneLeafPatchPerKey(t *
 func TestDecompose_RemoveAction_MixedNilAndScalar_OnlyNilProducesPatches(t *testing.T) {
 	// A nil value produces a leaf patch; a non-nil scalar is silently skipped.
 	result, err := NewOverlayProcessor(makeDefinition(ficaContent)).decompose(ficaDoc, model.Patch{
-		Action:      "remove",
-		Description: "test-description",
-		Tags:        []string{"tag-a", "tag-b"},
-		Meta:        map[string]json.RawMessage{"source": json.RawMessage(`"unit-test"`)},
-		Selector:    &model.Selector{JSONPath: "$"},
+		Action:   "remove",
+		Selector: &model.Selector{JSONPath: "$"},
 		Data: map[string]any{
 			"name":    nil,                 // produces a patch
 			"version": "should-be-skipped", // skipped
@@ -960,12 +905,9 @@ func TestDecompose_RemoveAction_MixedNilAndScalar_OnlyNilProducesPatches(t *test
 	}
 	testutils.AssertContainsInOrder(t, result, []model.Patch{
 		{
-			Action:      "remove",
-			Description: "test-description",
-			Tags:        []string{"tag-a", "tag-b"},
-			Meta:        map[string]json.RawMessage{"source": json.RawMessage(`"unit-test"`)},
-			Selector:    &model.Selector{JSONPath: "$.name"},
-			Data:        nil,
+			Action:   "remove",
+			Selector: &model.Selector{JSONPath: "$.name"},
+			Data:     nil,
 		},
 	})
 }
@@ -975,11 +917,8 @@ func TestDecompose_RemoveAction_MixedNilAndScalar_OnlyNilProducesPatches(t *test
 func TestDecompose_RemoveAction_MapValue_RecursesAndProducesLeafPatch(t *testing.T) {
 	// A map value triggers recursive decomposition down to the nil leaf.
 	result, err := NewOverlayProcessor(makeDefinition(ficaContent)).decompose(ficaDoc, model.Patch{
-		Action:      "remove",
-		Description: "test-description",
-		Tags:        []string{"tag-a", "tag-b"},
-		Meta:        map[string]json.RawMessage{"source": json.RawMessage(`"unit-test"`)},
-		Selector:    &model.Selector{JSONPath: "$"},
+		Action:   "remove",
+		Selector: &model.Selector{JSONPath: "$"},
 		Data: map[string]any{
 			"provider": map[string]any{
 				"organization": nil,
@@ -991,12 +930,9 @@ func TestDecompose_RemoveAction_MapValue_RecursesAndProducesLeafPatch(t *testing
 	}
 	testutils.AssertContainsInOrder(t, result, []model.Patch{
 		{
-			Action:      "remove",
-			Description: "test-description",
-			Tags:        []string{"tag-a", "tag-b"},
-			Meta:        map[string]json.RawMessage{"source": json.RawMessage(`"unit-test"`)},
-			Selector:    &model.Selector{JSONPath: "$.provider.organization"},
-			Data:        nil,
+			Action:   "remove",
+			Selector: &model.Selector{JSONPath: "$.provider.organization"},
+			Data:     nil,
 		},
 	})
 }
@@ -1012,11 +948,8 @@ func TestDecompose_RemoveAction_DeeplyNestedMapValue_ProducesLeafAtCorrectPath(t
 		},
 	}
 	result, err := NewOverlayProcessor(makeDefinition(ficaContent)).decompose(doc, model.Patch{
-		Action:      "remove",
-		Description: "test-description",
-		Tags:        []string{"tag-a", "tag-b"},
-		Meta:        map[string]json.RawMessage{"source": json.RawMessage(`"unit-test"`)},
-		Selector:    &model.Selector{JSONPath: "$"},
+		Action:   "remove",
+		Selector: &model.Selector{JSONPath: "$"},
 		Data: map[string]any{
 			"outer": map[string]any{
 				"inner": map[string]any{
@@ -1030,12 +963,9 @@ func TestDecompose_RemoveAction_DeeplyNestedMapValue_ProducesLeafAtCorrectPath(t
 	}
 	testutils.AssertContainsInOrder(t, result, []model.Patch{
 		{
-			Action:      "remove",
-			Description: "test-description",
-			Tags:        []string{"tag-a", "tag-b"},
-			Meta:        map[string]json.RawMessage{"source": json.RawMessage(`"unit-test"`)},
-			Selector:    &model.Selector{JSONPath: "$.outer.inner.leaf"},
-			Data:        nil,
+			Action:   "remove",
+			Selector: &model.Selector{JSONPath: "$.outer.inner.leaf"},
+			Data:     nil,
 		},
 	})
 }
@@ -1043,26 +973,20 @@ func TestDecompose_RemoveAction_DeeplyNestedMapValue_ProducesLeafAtCorrectPath(t
 // ---- remove: patch field preservation ---------------------------------------
 
 func TestDecompose_RemoveAction_PatchFields_PreservedInProducedPatches(t *testing.T) {
-	// Action, Description, Tags, and Meta must be copied verbatim.
+	// Action must be copied verbatim.
 	result, err := NewOverlayProcessor(makeDefinition(ficaContent)).decompose(ficaDoc, model.Patch{
-		Action:      "remove",
-		Description: "test-description",
-		Tags:        []string{"tag-a", "tag-b"},
-		Meta:        map[string]json.RawMessage{"source": json.RawMessage(`"unit-test"`)},
-		Selector:    &model.Selector{JSONPath: "$"},
-		Data:        map[string]any{"name": nil},
+		Action:   "remove",
+		Selector: &model.Selector{JSONPath: "$"},
+		Data:     map[string]any{"name": nil},
 	})
 	if err != nil {
 		t.Fatalf("Decompose: %v", err)
 	}
 	testutils.AssertContainsInOrder(t, result, []model.Patch{
 		{
-			Action:      "remove",
-			Description: "test-description",
-			Tags:        []string{"tag-a", "tag-b"},
-			Meta:        map[string]json.RawMessage{"source": json.RawMessage(`"unit-test"`)},
-			Selector:    &model.Selector{JSONPath: "$.name"},
-			Data:        nil,
+			Action:   "remove",
+			Selector: &model.Selector{JSONPath: "$.name"},
+			Data:     nil,
 		},
 	})
 }
@@ -1073,12 +997,9 @@ func TestDecompose_RemoveAction_OperationSelector_NilValue_ProducesLeafPatch(t *
 	// Operation selector resolves to a skills array element via JSONPath filter.
 	// The child path uses the ojg bracket notation for the key.
 	result, err := NewOverlayProcessor(makeDefinition(ficaContent)).decompose(ficaDoc, model.Patch{
-		Action:      "remove",
-		Description: "test-description",
-		Tags:        []string{"tag-a", "tag-b"},
-		Meta:        map[string]json.RawMessage{"source": json.RawMessage(`"unit-test"`)},
-		Selector:    &model.Selector{Operation: "dispute-case-resolution"},
-		Data:        map[string]any{"description": nil},
+		Action:   "remove",
+		Selector: &model.Selector{Operation: "dispute-case-resolution"},
+		Data:     map[string]any{"description": nil},
 	})
 	if err != nil {
 		t.Fatalf("Decompose: %v", err)
@@ -1091,9 +1012,6 @@ func TestDecompose_RemoveAction_OperationSelector_NilValue_ProducesLeafPatch(t *
 	if got.Action != "remove" {
 		t.Errorf("Action: got %q, want %q", got.Action, "remove")
 	}
-	if got.Description != "test-description" {
-		t.Errorf("Description: got %q, want %q", got.Description, "test-description")
-	}
 	if got.Data != nil {
 		t.Errorf("Data[description]: got %v, want nil", got.Data)
 	}
@@ -1105,24 +1023,18 @@ func TestDecompose_UnknownAction_WithNilValue_DecomposesLikeRemove(t *testing.T)
 	// Only merge/update are fast-pathed. Any other action follows the recursive
 	// data-walk path and produces leaf patches for nil values.
 	result, err := NewOverlayProcessor(makeDefinition(ficaContent)).decompose(ficaDoc, model.Patch{
-		Action:      "upsert",
-		Description: "test-description",
-		Tags:        []string{"tag-a", "tag-b"},
-		Meta:        map[string]json.RawMessage{"source": json.RawMessage(`"unit-test"`)},
-		Selector:    &model.Selector{JSONPath: "$"},
-		Data:        map[string]any{"name": nil},
+		Action:   "upsert",
+		Selector: &model.Selector{JSONPath: "$"},
+		Data:     map[string]any{"name": nil},
 	})
 	if err != nil {
 		t.Fatalf("Decompose: %v", err)
 	}
 	testutils.AssertContainsInOrder(t, result, []model.Patch{
 		{
-			Action:      "upsert",
-			Description: "test-description",
-			Tags:        []string{"tag-a", "tag-b"},
-			Meta:        map[string]json.RawMessage{"source": json.RawMessage(`"unit-test"`)},
-			Selector:    &model.Selector{JSONPath: "$.name"},
-			Data:        nil,
+			Action:   "upsert",
+			Selector: &model.Selector{JSONPath: "$.name"},
+			Data:     nil,
 		},
 	})
 }
