@@ -62,15 +62,16 @@ func TestApply_EDMX_ODataV2_ReturnsError(t *testing.T) {
 
 func TestApply_SetsResultPurpose(t *testing.T) {
 	p := newProcessor(t, minimalXML(""))
-	result, err := p.Apply(model.OverlayDefinition{
+	result, err := p.Apply(model.Overlay{
 		Purpose: "overlay-purpose",
-		Overlay: model.Overlay{
+
+		Definitions: []model.OverlayDefinition{{Overlay: model.OrdOverlay{
 			Patches: []model.Patch{{
 				Action:   "merge",
 				Selector: &model.Selector{EntityType: "Svc.Book"},
 				Data:     map[string]any{"@Core.Description": "A book"},
 			}},
-		},
+		}}},
 	})
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -82,15 +83,15 @@ func TestApply_SetsResultPurpose(t *testing.T) {
 
 func TestApply_SetsResultVisibility(t *testing.T) {
 	p := newProcessor(t, minimalXML(""))
-	result, err := p.Apply(model.OverlayDefinition{
-		Overlay: model.Overlay{
-			Visibility: "public",
+	result, err := p.Apply(model.Overlay{Visibility: "public",
+		Definitions: []model.OverlayDefinition{{Overlay: model.OrdOverlay{
+
 			Patches: []model.Patch{{
 				Action:   "merge",
 				Selector: &model.Selector{EntityType: "Svc.Book"},
 				Data:     map[string]any{"@Core.Description": "A book"},
 			}},
-		},
+		}}},
 	})
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -103,14 +104,14 @@ func TestApply_SetsResultVisibility(t *testing.T) {
 func TestApply_OriginalContentUnmutated(t *testing.T) {
 	xml := minimalXML("")
 	p := newProcessor(t, xml)
-	_, err := p.Apply(model.OverlayDefinition{
-		Overlay: model.Overlay{
+	_, err := p.Apply(model.Overlay{
+		Definitions: []model.OverlayDefinition{{Overlay: model.OrdOverlay{
 			Patches: []model.Patch{{
 				Action:   "merge",
 				Selector: &model.Selector{EntityType: "Svc.Book"},
 				Data:     map[string]any{"@Core.Description": "A book"},
 			}},
-		},
+		}}},
 	})
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -125,14 +126,14 @@ func TestApply_OriginalContentUnmutated(t *testing.T) {
 
 func TestApply_Merge_NoExistingAnnotations_CreatesAnnotationsBlock(t *testing.T) {
 	p := newProcessor(t, minimalXML(""))
-	result, err := p.Apply(model.OverlayDefinition{
-		Overlay: model.Overlay{
+	result, err := p.Apply(model.Overlay{
+		Definitions: []model.OverlayDefinition{{Overlay: model.OrdOverlay{
 			Patches: []model.Patch{{
 				Action:   "merge",
 				Selector: &model.Selector{EntityType: "Svc.Book"},
 				Data:     map[string]any{"@Core.Description": "A book"},
 			}},
-		},
+		}}},
 	})
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -155,14 +156,14 @@ func TestApply_Merge_ExplicitZeroArgumentOperationSelectsZeroParameterOverload(t
         <ReturnType Type="Svc.Book"/>
       </Function>`)
 	p := newProcessor(t, xml)
-	result, err := p.Apply(model.OverlayDefinition{
-		Overlay: model.Overlay{
+	result, err := p.Apply(model.Overlay{
+		Definitions: []model.OverlayDefinition{{Overlay: model.OrdOverlay{
 			Patches: []model.Patch{{
 				Action:   "merge",
 				Selector: &model.Selector{Operation: "Svc.Find()"},
 				Data:     map[string]any{"@Core.Description": "All books"},
 			}},
-		},
+		}}},
 	})
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -184,14 +185,14 @@ func TestApply_Merge_OperationSignatureMatchesExactArity(t *testing.T) {
         <ReturnType Type="Svc.Book"/>
       </Function>`)
 	p := newProcessor(t, xml)
-	result, err := p.Apply(model.OverlayDefinition{
-		Overlay: model.Overlay{
+	result, err := p.Apply(model.Overlay{
+		Definitions: []model.OverlayDefinition{{Overlay: model.OrdOverlay{
 			Patches: []model.Patch{{
 				Action:   "merge",
 				Selector: &model.Selector{Operation: "Svc.Find(Edm.String)"},
 				Data:     map[string]any{"@Core.Description": "One book"},
 			}},
-		},
+		}}},
 	})
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -209,14 +210,14 @@ func TestApply_Merge_ExplicitZeroArgumentSignatureDoesNotMatchFunctionImport(t *
 		1,
 	)
 	p := newProcessor(t, xml)
-	_, err := p.Apply(model.OverlayDefinition{
-		Overlay: model.Overlay{
+	_, err := p.Apply(model.Overlay{
+		Definitions: []model.OverlayDefinition{{Overlay: model.OrdOverlay{
 			Patches: []model.Patch{{
 				Action:   "merge",
 				Selector: &model.Selector{Operation: "Svc.Ping()"},
 				Data:     map[string]any{"@Core.Description": "Ping"},
 			}},
-		},
+		}}},
 	})
 	if err == nil {
 		t.Fatal("expected signature-qualified selector not to match FunctionImport")
@@ -229,14 +230,14 @@ func TestApply_Merge_ExistingAnnotations_AppendsToBlock(t *testing.T) {
         <Annotation Term="Core.LongDescription" String="existing"/>
       </Annotations>`
 	p := newProcessor(t, minimalXML(existing))
-	result, err := p.Apply(model.OverlayDefinition{
-		Overlay: model.Overlay{
+	result, err := p.Apply(model.Overlay{
+		Definitions: []model.OverlayDefinition{{Overlay: model.OrdOverlay{
 			Patches: []model.Patch{{
 				Action:   "merge",
 				Selector: &model.Selector{EntityType: "Svc.Book"},
 				Data:     map[string]any{"@Core.Description": "A book"},
 			}},
-		},
+		}}},
 	})
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -260,8 +261,8 @@ func TestApply_Merge_AnnotationAlreadyExists_OverwritesExistingValue(t *testing.
         <Annotation Term="Core.Description" Qualifier="q2" String="q2-unchanged"/>
       </Annotations>`
 	p := newProcessor(t, minimalXML(existing))
-	result, err := p.Apply(model.OverlayDefinition{
-		Overlay: model.Overlay{
+	result, err := p.Apply(model.Overlay{
+		Definitions: []model.OverlayDefinition{{Overlay: model.OrdOverlay{
 			Patches: []model.Patch{{
 				Action:   "merge",
 				Selector: &model.Selector{EntityType: "Svc.Book"},
@@ -270,7 +271,7 @@ func TestApply_Merge_AnnotationAlreadyExists_OverwritesExistingValue(t *testing.
 					"@Core.Description#q1": "q1-new",
 				},
 			}},
-		},
+		}}},
 	})
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -303,14 +304,14 @@ func TestApply_Merge_AnnotationAlreadyExists_OverwritesExistingValue(t *testing.
 
 func TestApply_Update_NoExistingAnnotations_CreatesAnnotationsBlock(t *testing.T) {
 	p := newProcessor(t, minimalXML(""))
-	result, err := p.Apply(model.OverlayDefinition{
-		Overlay: model.Overlay{
+	result, err := p.Apply(model.Overlay{
+		Definitions: []model.OverlayDefinition{{Overlay: model.OrdOverlay{
 			Patches: []model.Patch{{
 				Action:   "update",
 				Selector: &model.Selector{EntityType: "Svc.Book"},
 				Data:     map[string]any{"@Core.Description": "A book"},
 			}},
-		},
+		}}},
 	})
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -326,14 +327,14 @@ func TestApply_Update_ExistingAnnotations_ReplacesAnnotations(t *testing.T) {
         <Annotation Term="Core.LongDescription" String="old"/>
       </Annotations>`
 	p := newProcessor(t, minimalXML(existing))
-	result, err := p.Apply(model.OverlayDefinition{
-		Overlay: model.Overlay{
+	result, err := p.Apply(model.Overlay{
+		Definitions: []model.OverlayDefinition{{Overlay: model.OrdOverlay{
 			Patches: []model.Patch{{
 				Action:   "update",
 				Selector: &model.Selector{EntityType: "Svc.Book"},
 				Data:     map[string]any{"@Core.Description": "new"},
 			}},
-		},
+		}}},
 	})
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -355,14 +356,14 @@ func TestApply_Remove_ExistingAnnotations_PrunesMatchingTerms(t *testing.T) {
         <Annotation Term="Core.LongDescription" String="keep me"/>
       </Annotations>`
 	p := newProcessor(t, minimalXML(existing))
-	result, err := p.Apply(model.OverlayDefinition{
-		Overlay: model.Overlay{
+	result, err := p.Apply(model.Overlay{
+		Definitions: []model.OverlayDefinition{{Overlay: model.OrdOverlay{
 			Patches: []model.Patch{{
 				Action:   "remove",
 				Selector: &model.Selector{EntityType: "Svc.Book"},
 				Data:     map[string]any{"@Core.Description": nil},
 			}},
-		},
+		}}},
 	})
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -377,14 +378,14 @@ func TestApply_Remove_ExistingAnnotations_PrunesMatchingTerms(t *testing.T) {
 
 func TestApply_Remove_NoExistingAnnotations_IsNoOp(t *testing.T) {
 	p := newProcessor(t, minimalXML(""))
-	result, err := p.Apply(model.OverlayDefinition{
-		Overlay: model.Overlay{
+	result, err := p.Apply(model.Overlay{
+		Definitions: []model.OverlayDefinition{{Overlay: model.OrdOverlay{
 			Patches: []model.Patch{{
 				Action:   "remove",
 				Selector: &model.Selector{EntityType: "Svc.Book"},
 				Data:     map[string]any{"@Core.Description": nil},
 			}},
-		},
+		}}},
 	})
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -401,14 +402,14 @@ func TestApply_Remove_NilData_RemovesAllAnnotations(t *testing.T) {
         <Annotation Term="Core.LongDescription" String="b"/>
       </Annotations>`
 	p := newProcessor(t, minimalXML(existing))
-	result, err := p.Apply(model.OverlayDefinition{
-		Overlay: model.Overlay{
+	result, err := p.Apply(model.Overlay{
+		Definitions: []model.OverlayDefinition{{Overlay: model.OrdOverlay{
 			Patches: []model.Patch{{
 				Action:   "remove",
 				Selector: &model.Selector{EntityType: "Svc.Book"},
 				Data:     nil,
 			}},
-		},
+		}}},
 	})
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -423,14 +424,14 @@ func TestApply_Remove_NilData_RemovesAllAnnotations(t *testing.T) {
 
 func TestApply_Remove_NilData_NoExistingAnnotations_IsNoOp(t *testing.T) {
 	p := newProcessor(t, minimalXML(""))
-	result, err := p.Apply(model.OverlayDefinition{
-		Overlay: model.Overlay{
+	result, err := p.Apply(model.Overlay{
+		Definitions: []model.OverlayDefinition{{Overlay: model.OrdOverlay{
 			Patches: []model.Patch{{
 				Action:   "remove",
 				Selector: &model.Selector{EntityType: "Svc.Book"},
 				Data:     nil,
 			}},
-		},
+		}}},
 	})
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -460,14 +461,14 @@ func TestApply_Reconcile_InlineAnnotations_MergedBeforeProcessing(t *testing.T) 
   </edmx:DataServices>
 </edmx:Edmx>`
 	p := newProcessor(t, xml)
-	result, err := p.Apply(model.OverlayDefinition{
-		Overlay: model.Overlay{
+	result, err := p.Apply(model.Overlay{
+		Definitions: []model.OverlayDefinition{{Overlay: model.OrdOverlay{
 			Patches: []model.Patch{{
 				Action:   "merge",
 				Selector: &model.Selector{EntityType: "Svc.Book"},
 				Data:     map[string]any{"@Core.Description": "new"},
 			}},
-		},
+		}}},
 	})
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -488,14 +489,14 @@ func TestApply_Reconcile_InlineAnnotations_MergedBeforeProcessing(t *testing.T) 
 
 func TestApply_Merge_QualifiedAnnotation_WritesQualifierAttribute(t *testing.T) {
 	p := newProcessor(t, minimalXML(""))
-	result, err := p.Apply(model.OverlayDefinition{
-		Overlay: model.Overlay{
+	result, err := p.Apply(model.Overlay{
+		Definitions: []model.OverlayDefinition{{Overlay: model.OrdOverlay{
 			Patches: []model.Patch{{
 				Action:   "merge",
 				Selector: &model.Selector{EntityType: "Svc.Book"},
 				Data:     map[string]any{"@Core.Description#Restricted": "Restricted books only"},
 			}},
-		},
+		}}},
 	})
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -514,14 +515,14 @@ func TestApply_Merge_QualifiedAnnotation_DoesNotOverwriteUnqualifiedAnnotation(t
         <Annotation Term="Core.Description" String="unqualified"/>
       </Annotations>`
 	p := newProcessor(t, minimalXML(existing))
-	result, err := p.Apply(model.OverlayDefinition{
-		Overlay: model.Overlay{
+	result, err := p.Apply(model.Overlay{
+		Definitions: []model.OverlayDefinition{{Overlay: model.OrdOverlay{
 			Patches: []model.Patch{{
 				Action:   "merge",
 				Selector: &model.Selector{EntityType: "Svc.Book"},
 				Data:     map[string]any{"@Core.Description#Restricted": "qualified"},
 			}},
-		},
+		}}},
 	})
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -540,14 +541,14 @@ func TestApply_Update_QualifiedAnnotation_ReplacesQualifiedAnnotation(t *testing
         <Annotation Term="Core.Description" Qualifier="Restricted" String="old"/>
       </Annotations>`
 	p := newProcessor(t, minimalXML(existing))
-	result, err := p.Apply(model.OverlayDefinition{
-		Overlay: model.Overlay{
+	result, err := p.Apply(model.Overlay{
+		Definitions: []model.OverlayDefinition{{Overlay: model.OrdOverlay{
 			Patches: []model.Patch{{
 				Action:   "update",
 				Selector: &model.Selector{EntityType: "Svc.Book"},
 				Data:     map[string]any{"@Core.Description#Restricted": "new"},
 			}},
-		},
+		}}},
 	})
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -570,14 +571,14 @@ func TestApply_Remove_QualifiedAnnotation_PrunesOnlyMatchingQualifier(t *testing
         <Annotation Term="Core.Description" Qualifier="Restricted" String="qualified"/>
       </Annotations>`
 	p := newProcessor(t, minimalXML(existing))
-	result, err := p.Apply(model.OverlayDefinition{
-		Overlay: model.Overlay{
+	result, err := p.Apply(model.Overlay{
+		Definitions: []model.OverlayDefinition{{Overlay: model.OrdOverlay{
 			Patches: []model.Patch{{
 				Action:   "remove",
 				Selector: &model.Selector{EntityType: "Svc.Book"},
 				Data:     map[string]any{"@Core.Description#Restricted": nil},
 			}},
-		},
+		}}},
 	})
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -594,14 +595,14 @@ func TestApply_Remove_QualifiedAnnotation_PrunesOnlyMatchingQualifier(t *testing
 
 func TestApply_UnsupportedAction_ReturnsError(t *testing.T) {
 	p := newProcessor(t, minimalXML(""))
-	if _, err := p.Apply(model.OverlayDefinition{
-		Overlay: model.Overlay{
+	if _, err := p.Apply(model.Overlay{
+		Definitions: []model.OverlayDefinition{{Overlay: model.OrdOverlay{
 			Patches: []model.Patch{{
 				Action:   "replace",
 				Selector: &model.Selector{EntityType: "Svc.Book"},
 				Data:     map[string]any{"@Core.Description": "x"},
 			}},
-		},
+		}}},
 	}); err == nil {
 		t.Fatal("expected error for unsupported action, got nil")
 	}
@@ -609,14 +610,14 @@ func TestApply_UnsupportedAction_ReturnsError(t *testing.T) {
 
 func TestApply_BadSelector_ReturnsError(t *testing.T) {
 	p := newProcessor(t, minimalXML(""))
-	if _, err := p.Apply(model.OverlayDefinition{
-		Overlay: model.Overlay{
+	if _, err := p.Apply(model.Overlay{
+		Definitions: []model.OverlayDefinition{{Overlay: model.OrdOverlay{
 			Patches: []model.Patch{{
 				Action:   "merge",
 				Selector: &model.Selector{EntityType: "Svc.NonExistent"},
 				Data:     map[string]any{"@Core.Description": "x"},
 			}},
-		},
+		}}},
 	}); err == nil {
 		t.Fatal("expected error for missing selector target, got nil")
 	}

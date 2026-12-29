@@ -20,7 +20,6 @@ var flightDoc = testutils.UnmarshalFixture[map[string]any]("testdata/flight_mode
 // common test metadata filled in.
 func makeDefinition(content string) model.ResourceDefinition {
 	return model.ResourceDefinition{
-		URL:       "https://example.com/csn.json",
 		OrdID:     "test:resource:csn:v1",
 		MediaType: "application/json",
 		Content:   content,
@@ -99,7 +98,7 @@ func TestApply_OutputFields_PurposeAndVisibilitySet(t *testing.T) {
 	p := mustNewProcessor(t, flightContent)
 	od := testutils.NoPatches()
 	od.Purpose = "external"
-	od.Overlay.Visibility = "private"
+	od.Visibility = "private"
 
 	rd, err := p.Apply(od)
 	if err != nil {
@@ -115,15 +114,13 @@ func TestApply_OutputFields_PurposeAndVisibilitySet(t *testing.T) {
 
 func TestApply_OutputFields_OriginalDefinitionFieldsPreserved(t *testing.T) {
 	def := model.ResourceDefinition{
-		Content:     flightContent,
-		MediaType:   "application/json",
-		OrdID:       "ns:resource:csn:v1",
-		URL:         "https://example.com/csn.json",
-		Perspective: "system-instance",
+		Content:   flightContent,
+		MediaType: "application/json",
+		OrdID:     "ns:resource:csn:v1",
 	}
 	p := NewOverlayProcessor(def)
 	od := testutils.NoPatches()
-	od.Overlay.Visibility = "public"
+	od.Visibility = "public"
 
 	rd, err := p.Apply(od)
 	if err != nil {
@@ -131,12 +128,6 @@ func TestApply_OutputFields_OriginalDefinitionFieldsPreserved(t *testing.T) {
 	}
 	if rd.OrdID != "ns:resource:csn:v1" {
 		t.Errorf("OrdID: got %q", rd.OrdID)
-	}
-	if rd.URL != "https://example.com/csn.json" {
-		t.Errorf("URL: got %q", rd.URL)
-	}
-	if rd.Perspective != "system-instance" {
-		t.Errorf("Perspective: got %q", rd.Perspective)
 	}
 	// Visibility comes from the overlay, not the original definition.
 	if rd.Visibility != "public" {
@@ -430,12 +421,12 @@ func TestResolve_RemoveAbsentEntityTypeProperty_DoesNotReturnError(t *testing.T)
 
 func TestApply_PatchesAppliedInOrder(t *testing.T) {
 	p := mustNewProcessor(t, flightContent)
-	od := model.OverlayDefinition{
-		Overlay: model.Overlay{Patches: []model.Patch{
+	od := model.Overlay{
+		Definitions: []model.OverlayDefinition{{Overlay: model.OrdOverlay{Patches: []model.Patch{
 			{Action: "merge", Selector: &model.Selector{EntityType: "Airline"}, Data: map[string]any{"@EndUserText.label": "first"}},
 			{Action: "merge", Selector: &model.Selector{EntityType: "Airline"}, Data: map[string]any{"@EndUserText.label": "second"}},
 			{Action: "merge", Selector: &model.Selector{EntityType: "Airline"}, Data: map[string]any{"@EndUserText.label": "third"}},
-		}},
+		}}}},
 	}
 	result := testutils.ApplyAndParse(t, p, od)
 	ent := entity(t, result, "Airline")
@@ -447,12 +438,12 @@ func TestApply_PatchesAppliedInOrder(t *testing.T) {
 func TestApply_MixedActions_AppliedInOrder(t *testing.T) {
 	// merge adds annotation; remove deletes it; merge sets a new value.
 	p := mustNewProcessor(t, flightContent)
-	od := model.OverlayDefinition{
-		Overlay: model.Overlay{Patches: []model.Patch{
+	od := model.Overlay{
+		Definitions: []model.OverlayDefinition{{Overlay: model.OrdOverlay{Patches: []model.Patch{
 			{Action: "merge", Selector: &model.Selector{EntityType: "Airline"}, Data: map[string]any{"@EndUserText.label": "step-1"}},
 			{Action: "remove", Selector: &model.Selector{JSONPath: "$.definitions.Airline"}, Data: map[string]any{"@EndUserText.label": nil}},
 			{Action: "merge", Selector: &model.Selector{EntityType: "Airline"}, Data: map[string]any{"@EndUserText.label": "step-3"}},
-		}},
+		}}}},
 	}
 	result := testutils.ApplyAndParse(t, p, od)
 	ent := entity(t, result, "Airline")
@@ -465,11 +456,11 @@ func TestApply_MultiplePatches_StopsOnFirstError(t *testing.T) {
 	// Unknown action with a nil-keyed entry forces Decompose to produce a patch
 	// that reaches apply's default error branch.
 	p := mustNewProcessor(t, flightContent)
-	od := model.OverlayDefinition{
-		Overlay: model.Overlay{Patches: []model.Patch{
+	od := model.Overlay{
+		Definitions: []model.OverlayDefinition{{Overlay: model.OrdOverlay{Patches: []model.Patch{
 			{Action: "badaction", Selector: &model.Selector{JSONPath: "$"}, Data: map[string]any{"csnInteropEffective": nil}},
 			{Action: "merge", Selector: &model.Selector{EntityType: "Airline"}, Data: map[string]any{"@x-second": "should-not-appear"}},
-		}},
+		}}}},
 	}
 	_, err := p.Apply(od)
 	if err == nil {

@@ -16,7 +16,7 @@ import (
 
 // applyIntegration applies the given overlay to the integration input fixture
 // and returns the parsed result document.
-func applyIntegration(t *testing.T, fixture string, od model.OverlayDefinition) map[string]any {
+func applyIntegration(t *testing.T, fixture string, od model.Overlay) map[string]any {
 	t.Helper()
 	p := NewOverlayProcessor(model.ResourceDefinition{
 		Content:   testutils.LoadFixture(fixture),
@@ -408,8 +408,8 @@ func TestIntegration_MultiPatch_RealisticOverlaySequence(t *testing.T) {
 			testutils.AssertDeepEquals(
 				t,
 				loadIntegrationExpected(fmt.Sprintf("multi_patch_expected.%s", format)),
-				applyIntegration(t, fmt.Sprintf("testdata/petstore.%s", format), model.OverlayDefinition{
-					Overlay: model.Overlay{Patches: []model.Patch{
+				applyIntegration(t, fmt.Sprintf("testdata/petstore.%s", format), model.Overlay{
+					Definitions: []model.OverlayDefinition{{Overlay: model.OrdOverlay{Patches: []model.Patch{
 						{
 							Action:   "merge",
 							Selector: &model.Selector{JSONPath: "$.info"},
@@ -449,7 +449,7 @@ func TestIntegration_MultiPatch_RealisticOverlaySequence(t *testing.T) {
 								"example":     "pet-42",
 							},
 						},
-					}},
+					}}}},
 				}),
 			)
 		})

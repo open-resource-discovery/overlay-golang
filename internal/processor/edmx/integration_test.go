@@ -27,14 +27,14 @@ func normalizeXML(t *testing.T, raw string) string {
 
 // applyIntegration applies the given overlay to the integration input fixture
 // and returns the normalized result XML string.
-func applyIntegration(t *testing.T, od model.OverlayDefinition) string {
+func applyIntegration(t *testing.T, od model.Overlay) string {
 	return applyIntegrationContent(t, integrationInput, od)
 }
 
 // applyIntegrationContent applies an overlay to the supplied EDMX content and
 // returns normalized output. It supports cases whose selector requires a shape
 // not present in the shared catalog fixture.
-func applyIntegrationContent(t *testing.T, content string, od model.OverlayDefinition) string {
+func applyIntegrationContent(t *testing.T, content string, od model.Overlay) string {
 	t.Helper()
 	p := NewOverlayProcessor(model.ResourceDefinition{Content: content})
 	result, err := p.Apply(od)
@@ -176,8 +176,8 @@ func TestIntegration_Merge_Namespace_AddsSchemaAnnotation(t *testing.T) {
 func TestIntegration_Update_EntityType_ReplacesAnnotationsBlock(t *testing.T) {
 	testutils.AssertDeepEquals(t,
 		loadIntegrationExpected(t, "update_entitytype_expected.xml"),
-		applyIntegration(t, model.OverlayDefinition{
-			Overlay: model.Overlay{Patches: []model.Patch{
+		applyIntegration(t, model.Overlay{
+			Definitions: []model.OverlayDefinition{{Overlay: model.OrdOverlay{Patches: []model.Patch{
 				{
 					Action:   "merge",
 					Selector: &model.Selector{EntityType: "CatalogService.Books"},
@@ -188,7 +188,7 @@ func TestIntegration_Update_EntityType_ReplacesAnnotationsBlock(t *testing.T) {
 					Selector: &model.Selector{EntityType: "CatalogService.Books"},
 					Data:     map[string]any{"@Core.Description": "replaced description"},
 				},
-			}},
+			}}}},
 		}),
 	)
 }
@@ -200,8 +200,8 @@ func TestIntegration_Update_EntityType_ReplacesAnnotationsBlock(t *testing.T) {
 func TestIntegration_Remove_EntityType_PrunesAnnotationTerm(t *testing.T) {
 	testutils.AssertDeepEquals(t,
 		loadIntegrationExpected(t, "remove_entitytype_expected.xml"),
-		applyIntegration(t, model.OverlayDefinition{
-			Overlay: model.Overlay{Patches: []model.Patch{
+		applyIntegration(t, model.Overlay{
+			Definitions: []model.OverlayDefinition{{Overlay: model.OrdOverlay{Patches: []model.Patch{
 				{
 					Action:   "merge",
 					Selector: &model.Selector{EntityType: "CatalogService.Books"},
@@ -215,7 +215,7 @@ func TestIntegration_Remove_EntityType_PrunesAnnotationTerm(t *testing.T) {
 					Selector: &model.Selector{EntityType: "CatalogService.Books"},
 					Data:     map[string]any{"@Core.LongDescription": nil},
 				},
-			}},
+			}}}},
 		}),
 	)
 }
@@ -238,8 +238,8 @@ func TestIntegration_Remove_AbsentEntityType_IsNoOp(t *testing.T) {
 func TestIntegration_Update_Namespace_ReplacesSchemaAnnotation(t *testing.T) {
 	testutils.AssertDeepEquals(t,
 		loadIntegrationExpected(t, "update_namespace_expected.xml"),
-		applyIntegration(t, model.OverlayDefinition{
-			Overlay: model.Overlay{Patches: []model.Patch{
+		applyIntegration(t, model.Overlay{
+			Definitions: []model.OverlayDefinition{{Overlay: model.OrdOverlay{Patches: []model.Patch{
 				{
 					Action:   "merge",
 					Selector: &model.Selector{Namespace: "CatalogService"},
@@ -250,7 +250,7 @@ func TestIntegration_Update_Namespace_ReplacesSchemaAnnotation(t *testing.T) {
 					Selector: &model.Selector{Namespace: "CatalogService"},
 					Data:     map[string]any{"@Core.Description": "replaced namespace description"},
 				},
-			}},
+			}}}},
 		}),
 	)
 }
@@ -262,8 +262,8 @@ func TestIntegration_Update_Namespace_ReplacesSchemaAnnotation(t *testing.T) {
 func TestIntegration_Remove_Namespace_PrunesSchemaAnnotation(t *testing.T) {
 	testutils.AssertDeepEquals(t,
 		loadIntegrationExpected(t, "remove_namespace_expected.xml"),
-		applyIntegration(t, model.OverlayDefinition{
-			Overlay: model.Overlay{Patches: []model.Patch{
+		applyIntegration(t, model.Overlay{
+			Definitions: []model.OverlayDefinition{{Overlay: model.OrdOverlay{Patches: []model.Patch{
 				{
 					Action:   "merge",
 					Selector: &model.Selector{Namespace: "CatalogService"},
@@ -277,7 +277,7 @@ func TestIntegration_Remove_Namespace_PrunesSchemaAnnotation(t *testing.T) {
 					Selector: &model.Selector{Namespace: "CatalogService"},
 					Data:     map[string]any{"@Core.LongDescription": nil},
 				},
-			}},
+			}}}},
 		}),
 	)
 }
@@ -300,8 +300,8 @@ func TestIntegration_Remove_AbsentNamespace_IsNoOp(t *testing.T) {
 func TestIntegration_Update_EntityTypeWithProperty_ReplacesPropertyAnnotation(t *testing.T) {
 	testutils.AssertDeepEquals(t,
 		loadIntegrationExpected(t, "update_entitytype_property_expected.xml"),
-		applyIntegration(t, model.OverlayDefinition{
-			Overlay: model.Overlay{Patches: []model.Patch{
+		applyIntegration(t, model.Overlay{
+			Definitions: []model.OverlayDefinition{{Overlay: model.OrdOverlay{Patches: []model.Patch{
 				{
 					Action:   "merge",
 					Selector: &model.Selector{EntityType: "CatalogService.Books", PropertyType: "title"},
@@ -312,7 +312,7 @@ func TestIntegration_Update_EntityTypeWithProperty_ReplacesPropertyAnnotation(t 
 					Selector: &model.Selector{EntityType: "CatalogService.Books", PropertyType: "title"},
 					Data:     map[string]any{"@Core.Description": "The title of the book"},
 				},
-			}},
+			}}}},
 		}),
 	)
 }
@@ -324,8 +324,8 @@ func TestIntegration_Update_EntityTypeWithProperty_ReplacesPropertyAnnotation(t 
 func TestIntegration_Remove_EntityTypeWithProperty_PrunesPropertyAnnotation(t *testing.T) {
 	testutils.AssertDeepEquals(t,
 		loadIntegrationExpected(t, "remove_entitytype_property_expected.xml"),
-		applyIntegration(t, model.OverlayDefinition{
-			Overlay: model.Overlay{Patches: []model.Patch{
+		applyIntegration(t, model.Overlay{
+			Definitions: []model.OverlayDefinition{{Overlay: model.OrdOverlay{Patches: []model.Patch{
 				{
 					Action:   "merge",
 					Selector: &model.Selector{EntityType: "CatalogService.Books", PropertyType: "title"},
@@ -339,7 +339,7 @@ func TestIntegration_Remove_EntityTypeWithProperty_PrunesPropertyAnnotation(t *t
 					Selector: &model.Selector{EntityType: "CatalogService.Books", PropertyType: "title"},
 					Data:     map[string]any{"@Core.LongDescription": nil},
 				},
-			}},
+			}}}},
 		}),
 	)
 }
@@ -463,8 +463,8 @@ func TestIntegration_Remove_AbsentEnumTypeMember_IsNoOp(t *testing.T) {
 func TestIntegration_Update_EntitySet_ReplacesCapabilitiesAnnotation(t *testing.T) {
 	testutils.AssertDeepEquals(t,
 		loadIntegrationExpected(t, "update_entityset_expected.xml"),
-		applyIntegration(t, model.OverlayDefinition{
-			Overlay: model.Overlay{Patches: []model.Patch{
+		applyIntegration(t, model.Overlay{
+			Definitions: []model.OverlayDefinition{{Overlay: model.OrdOverlay{Patches: []model.Patch{
 				{
 					Action:   "merge",
 					Selector: &model.Selector{EntitySet: "Books"},
@@ -475,7 +475,7 @@ func TestIntegration_Update_EntitySet_ReplacesCapabilitiesAnnotation(t *testing.
 					Selector: &model.Selector{EntitySet: "Books"},
 					Data:     map[string]any{"@Capabilities.SearchRestrictions": map[string]any{"Searchable": true}},
 				},
-			}},
+			}}}},
 		}),
 	)
 }
@@ -487,8 +487,8 @@ func TestIntegration_Update_EntitySet_ReplacesCapabilitiesAnnotation(t *testing.
 func TestIntegration_Remove_EntitySet_PrunesCapabilitiesAnnotation(t *testing.T) {
 	testutils.AssertDeepEquals(t,
 		loadIntegrationExpected(t, "remove_entityset_expected.xml"),
-		applyIntegration(t, model.OverlayDefinition{
-			Overlay: model.Overlay{Patches: []model.Patch{
+		applyIntegration(t, model.Overlay{
+			Definitions: []model.OverlayDefinition{{Overlay: model.OrdOverlay{Patches: []model.Patch{
 				{
 					Action:   "merge",
 					Selector: &model.Selector{EntitySet: "Books"},
@@ -502,7 +502,7 @@ func TestIntegration_Remove_EntitySet_PrunesCapabilitiesAnnotation(t *testing.T)
 					Selector: &model.Selector{EntitySet: "Books"},
 					Data:     map[string]any{"@Capabilities.SearchRestrictions": nil},
 				},
-			}},
+			}}}},
 		}),
 	)
 }
@@ -525,8 +525,8 @@ func TestIntegration_Remove_AbsentEntitySet_IsNoOp(t *testing.T) {
 func TestIntegration_Update_Operation_ReplacesAnnotationOnFunction(t *testing.T) {
 	testutils.AssertDeepEquals(t,
 		loadIntegrationExpected(t, "update_operation_expected.xml"),
-		applyIntegration(t, model.OverlayDefinition{
-			Overlay: model.Overlay{Patches: []model.Patch{
+		applyIntegration(t, model.Overlay{
+			Definitions: []model.OverlayDefinition{{Overlay: model.OrdOverlay{Patches: []model.Patch{
 				{
 					Action:   "merge",
 					Selector: &model.Selector{Operation: "CatalogService.getBooks"},
@@ -537,7 +537,7 @@ func TestIntegration_Update_Operation_ReplacesAnnotationOnFunction(t *testing.T)
 					Selector: &model.Selector{Operation: "CatalogService.getBooks"},
 					Data:     map[string]any{"@Core.LongDescription": "Returns all books in the catalog"},
 				},
-			}},
+			}}}},
 		}),
 	)
 }
@@ -624,8 +624,8 @@ func TestIntegration_Remove_NilData_EntityType_NoExisting_IsNoOp(t *testing.T) {
 func TestIntegration_MultiPatch_RealisticOverlaySequence(t *testing.T) {
 	testutils.AssertDeepEquals(t,
 		loadIntegrationExpected(t, "multi_patch_expected.xml"),
-		applyIntegration(t, model.OverlayDefinition{
-			Overlay: model.Overlay{Patches: []model.Patch{
+		applyIntegration(t, model.Overlay{
+			Definitions: []model.OverlayDefinition{{Overlay: model.OrdOverlay{Patches: []model.Patch{
 				{
 					Action:   "merge",
 					Selector: &model.Selector{EntityType: "CatalogService.Books"},
@@ -641,7 +641,7 @@ func TestIntegration_MultiPatch_RealisticOverlaySequence(t *testing.T) {
 					Selector: &model.Selector{EntitySet: "Books"},
 					Data:     map[string]any{"@Capabilities.SearchRestrictions": map[string]any{"Searchable": true}},
 				},
-			}},
+			}}}},
 		}),
 	)
 }

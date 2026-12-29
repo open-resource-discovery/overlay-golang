@@ -3,7 +3,6 @@
 package edmx
 
 import (
-	"encoding/json"
 	"testing"
 
 	"github.com/open-resource-discovery/overlay-golang/internal/common/testutils"
@@ -48,29 +47,20 @@ func TestDecompose_SingleAnnotation_NoOperation_ProducesOnePatch(t *testing.T) {
 	testutils.AssertContainsInOrder(
 		t,
 		PatchDecomposer(0).Decompose(model.Patch{
-			Action:      "merge",
-			Description: "test-description",
-			Tags:        []string{"tag-a", "tag-b"},
-			Meta:        map[string]json.RawMessage{"source": json.RawMessage(`"unit-test"`)},
-			Selector:    &model.Selector{EntityType: "CatalogService.Books"},
-			Data:        map[string]any{"@Core.Description": "A book"},
+			Action:   "merge",
+			Selector: &model.Selector{EntityType: "CatalogService.Books"},
+			Data:     map[string]any{"@Core.Description": "A book"},
 		}),
 		[]model.Patch{
 			{
-				Action:      "remove",
-				Description: "test-description",
-				Tags:        []string{"tag-a", "tag-b"},
-				Meta:        map[string]json.RawMessage{"source": json.RawMessage(`"unit-test"`)},
-				Selector:    &model.Selector{EntityType: "CatalogService.Books"},
-				Data:        map[string]any{"@Core.Description": nil},
+				Action:   "remove",
+				Selector: &model.Selector{EntityType: "CatalogService.Books"},
+				Data:     map[string]any{"@Core.Description": nil},
 			},
 			{
-				Action:      "merge",
-				Description: "test-description",
-				Tags:        []string{"tag-a", "tag-b"},
-				Meta:        map[string]json.RawMessage{"source": json.RawMessage(`"unit-test"`)},
-				Selector:    &model.Selector{EntityType: "CatalogService.Books"},
-				Data:        map[string]any{"@Core.Description": "A book"},
+				Action:   "merge",
+				Selector: &model.Selector{EntityType: "CatalogService.Books"},
+				Data:     map[string]any{"@Core.Description": "A book"},
 			},
 		},
 	)
@@ -80,11 +70,8 @@ func TestDecompose_MultipleAnnotations_CollapsedIntoOnePatch(t *testing.T) {
 	testutils.AssertContainsInOrder(
 		t,
 		PatchDecomposer(0).Decompose(model.Patch{
-			Action:      "merge",
-			Description: "test-description",
-			Tags:        []string{"tag-a", "tag-b"},
-			Meta:        map[string]json.RawMessage{"source": json.RawMessage(`"unit-test"`)},
-			Selector:    &model.Selector{EntityType: "CatalogService.Books"},
+			Action:   "merge",
+			Selector: &model.Selector{EntityType: "CatalogService.Books"},
 			Data: map[string]any{
 				"@Core.Description":     "A book",
 				"@Core.LongDescription": "A longer description",
@@ -92,22 +79,16 @@ func TestDecompose_MultipleAnnotations_CollapsedIntoOnePatch(t *testing.T) {
 		}),
 		[]model.Patch{
 			{
-				Action:      "remove",
-				Description: "test-description",
-				Tags:        []string{"tag-a", "tag-b"},
-				Meta:        map[string]json.RawMessage{"source": json.RawMessage(`"unit-test"`)},
-				Selector:    &model.Selector{EntityType: "CatalogService.Books"},
+				Action:   "remove",
+				Selector: &model.Selector{EntityType: "CatalogService.Books"},
 				Data: map[string]any{
 					"@Core.Description":     nil,
 					"@Core.LongDescription": nil,
 				},
 			},
 			{
-				Action:      "merge",
-				Description: "test-description",
-				Tags:        []string{"tag-a", "tag-b"},
-				Meta:        map[string]json.RawMessage{"source": json.RawMessage(`"unit-test"`)},
-				Selector:    &model.Selector{EntityType: "CatalogService.Books"},
+				Action:   "merge",
+				Selector: &model.Selector{EntityType: "CatalogService.Books"},
 				Data: map[string]any{
 					"@Core.Description":     "A book",
 					"@Core.LongDescription": "A longer description",
@@ -160,29 +141,20 @@ func TestDecompose_SingleProperty_NoOperation_SetsPropertyType(t *testing.T) {
 	testutils.AssertContainsInOrder(
 		t,
 		PatchDecomposer(0).Decompose(model.Patch{
-			Action:      "merge",
-			Description: "test-description",
-			Tags:        []string{"tag-a", "tag-b"},
-			Meta:        map[string]json.RawMessage{"source": json.RawMessage(`"unit-test"`)},
-			Selector:    &model.Selector{EntityType: "CatalogService.Books"},
-			Data:        map[string]any{"title": map[string]any{"@Core.Description": "The title"}},
+			Action:   "merge",
+			Selector: &model.Selector{EntityType: "CatalogService.Books"},
+			Data:     map[string]any{"title": map[string]any{"@Core.Description": "The title"}},
 		}),
 		[]model.Patch{
 			{
-				Action:      "remove",
-				Description: "test-description",
-				Tags:        []string{"tag-a", "tag-b"},
-				Meta:        map[string]json.RawMessage{"source": json.RawMessage(`"unit-test"`)},
-				Selector:    &model.Selector{EntityType: "CatalogService.Books", PropertyType: "title"},
-				Data:        map[string]any{"@Core.Description": nil},
+				Action:   "remove",
+				Selector: &model.Selector{EntityType: "CatalogService.Books", PropertyType: "title"},
+				Data:     map[string]any{"@Core.Description": nil},
 			},
 			{
-				Action:      "merge",
-				Description: "test-description",
-				Tags:        []string{"tag-a", "tag-b"},
-				Meta:        map[string]json.RawMessage{"source": json.RawMessage(`"unit-test"`)},
-				Selector:    &model.Selector{EntityType: "CatalogService.Books", PropertyType: "title"},
-				Data:        map[string]any{"@Core.Description": "The title"},
+				Action:   "merge",
+				Selector: &model.Selector{EntityType: "CatalogService.Books", PropertyType: "title"},
+				Data:     map[string]any{"@Core.Description": "The title"},
 			},
 		},
 	)
@@ -193,29 +165,20 @@ func TestDecompose_SingleProperty_OperationSet_SetsParameter(t *testing.T) {
 	testutils.AssertContainsInOrder(
 		t,
 		PatchDecomposer(0).Decompose(model.Patch{
-			Action:      "merge",
-			Description: "test-description",
-			Tags:        []string{"tag-a", "tag-b"},
-			Meta:        map[string]json.RawMessage{"source": json.RawMessage(`"unit-test"`)},
-			Selector:    &model.Selector{Operation: "CatalogService.getBookById(Edm.Int32)"},
-			Data:        map[string]any{"id": map[string]any{"@Core.OptionalParameter": map[string]any{}}},
+			Action:   "merge",
+			Selector: &model.Selector{Operation: "CatalogService.getBookById(Edm.Int32)"},
+			Data:     map[string]any{"id": map[string]any{"@Core.OptionalParameter": map[string]any{}}},
 		}),
 		[]model.Patch{
 			{
-				Action:      "remove",
-				Description: "test-description",
-				Tags:        []string{"tag-a", "tag-b"},
-				Meta:        map[string]json.RawMessage{"source": json.RawMessage(`"unit-test"`)},
-				Selector:    &model.Selector{Operation: "CatalogService.getBookById(Edm.Int32)", Parameter: "id"},
-				Data:        map[string]any{"@Core.OptionalParameter": nil},
+				Action:   "remove",
+				Selector: &model.Selector{Operation: "CatalogService.getBookById(Edm.Int32)", Parameter: "id"},
+				Data:     map[string]any{"@Core.OptionalParameter": nil},
 			},
 			{
-				Action:      "merge",
-				Description: "test-description",
-				Tags:        []string{"tag-a", "tag-b"},
-				Meta:        map[string]json.RawMessage{"source": json.RawMessage(`"unit-test"`)},
-				Selector:    &model.Selector{Operation: "CatalogService.getBookById(Edm.Int32)", Parameter: "id"},
-				Data:        map[string]any{"@Core.OptionalParameter": map[string]any{}},
+				Action:   "merge",
+				Selector: &model.Selector{Operation: "CatalogService.getBookById(Edm.Int32)", Parameter: "id"},
+				Data:     map[string]any{"@Core.OptionalParameter": map[string]any{}},
 			},
 		},
 	)
@@ -225,11 +188,8 @@ func TestDecompose_MultipleProperties_OnePatchPerProperty(t *testing.T) {
 	testutils.AssertContainsInOrder(
 		t,
 		PatchDecomposer(0).Decompose(model.Patch{
-			Action:      "merge",
-			Description: "test-description",
-			Tags:        []string{"tag-a", "tag-b"},
-			Meta:        map[string]json.RawMessage{"source": json.RawMessage(`"unit-test"`)},
-			Selector:    &model.Selector{EntityType: "CatalogService.Books"},
+			Action:   "merge",
+			Selector: &model.Selector{EntityType: "CatalogService.Books"},
 			Data: map[string]any{
 				"title":    map[string]any{"@Core.Description": "Title"},
 				"stock":    map[string]any{"@Core.Description": "Stock"},
@@ -238,52 +198,34 @@ func TestDecompose_MultipleProperties_OnePatchPerProperty(t *testing.T) {
 		}),
 		[]model.Patch{
 			{
-				Action:      "remove",
-				Description: "test-description",
-				Tags:        []string{"tag-a", "tag-b"},
-				Meta:        map[string]json.RawMessage{"source": json.RawMessage(`"unit-test"`)},
-				Selector:    &model.Selector{EntityType: "CatalogService.Books", PropertyType: "priority"},
-				Data:        map[string]any{"@Core.Description": nil},
+				Action:   "remove",
+				Selector: &model.Selector{EntityType: "CatalogService.Books", PropertyType: "priority"},
+				Data:     map[string]any{"@Core.Description": nil},
 			},
 			{
-				Action:      "merge",
-				Description: "test-description",
-				Tags:        []string{"tag-a", "tag-b"},
-				Meta:        map[string]json.RawMessage{"source": json.RawMessage(`"unit-test"`)},
-				Selector:    &model.Selector{EntityType: "CatalogService.Books", PropertyType: "priority"},
-				Data:        map[string]any{"@Core.Description": "Priority"},
+				Action:   "merge",
+				Selector: &model.Selector{EntityType: "CatalogService.Books", PropertyType: "priority"},
+				Data:     map[string]any{"@Core.Description": "Priority"},
 			},
 			{
-				Action:      "remove",
-				Description: "test-description",
-				Tags:        []string{"tag-a", "tag-b"},
-				Meta:        map[string]json.RawMessage{"source": json.RawMessage(`"unit-test"`)},
-				Selector:    &model.Selector{EntityType: "CatalogService.Books", PropertyType: "stock"},
-				Data:        map[string]any{"@Core.Description": nil},
+				Action:   "remove",
+				Selector: &model.Selector{EntityType: "CatalogService.Books", PropertyType: "stock"},
+				Data:     map[string]any{"@Core.Description": nil},
 			},
 			{
-				Action:      "merge",
-				Description: "test-description",
-				Tags:        []string{"tag-a", "tag-b"},
-				Meta:        map[string]json.RawMessage{"source": json.RawMessage(`"unit-test"`)},
-				Selector:    &model.Selector{EntityType: "CatalogService.Books", PropertyType: "stock"},
-				Data:        map[string]any{"@Core.Description": "Stock"},
+				Action:   "merge",
+				Selector: &model.Selector{EntityType: "CatalogService.Books", PropertyType: "stock"},
+				Data:     map[string]any{"@Core.Description": "Stock"},
 			},
 			{
-				Action:      "remove",
-				Description: "test-description",
-				Tags:        []string{"tag-a", "tag-b"},
-				Meta:        map[string]json.RawMessage{"source": json.RawMessage(`"unit-test"`)},
-				Selector:    &model.Selector{EntityType: "CatalogService.Books", PropertyType: "title"},
-				Data:        map[string]any{"@Core.Description": nil},
+				Action:   "remove",
+				Selector: &model.Selector{EntityType: "CatalogService.Books", PropertyType: "title"},
+				Data:     map[string]any{"@Core.Description": nil},
 			},
 			{
-				Action:      "merge",
-				Description: "test-description",
-				Tags:        []string{"tag-a", "tag-b"},
-				Meta:        map[string]json.RawMessage{"source": json.RawMessage(`"unit-test"`)},
-				Selector:    &model.Selector{EntityType: "CatalogService.Books", PropertyType: "title"},
-				Data:        map[string]any{"@Core.Description": "Title"},
+				Action:   "merge",
+				Selector: &model.Selector{EntityType: "CatalogService.Books", PropertyType: "title"},
+				Data:     map[string]any{"@Core.Description": "Title"},
 			},
 		},
 	)
@@ -296,11 +238,8 @@ func TestDecompose_Mixed_AnnotationsAndProperties_ProducesCorrectPatches(t *test
 	testutils.AssertContainsInOrder(
 		t,
 		PatchDecomposer(0).Decompose(model.Patch{
-			Action:      "merge",
-			Description: "test-description",
-			Tags:        []string{"tag-a", "tag-b"},
-			Meta:        map[string]json.RawMessage{"source": json.RawMessage(`"unit-test"`)},
-			Selector:    &model.Selector{EntityType: "CatalogService.Books"},
+			Action:   "merge",
+			Selector: &model.Selector{EntityType: "CatalogService.Books"},
 			Data: map[string]any{
 				"@Core.Description":     "A book",
 				"@Core.LongDescription": "Long description",
@@ -310,58 +249,40 @@ func TestDecompose_Mixed_AnnotationsAndProperties_ProducesCorrectPatches(t *test
 		}),
 		[]model.Patch{
 			{
-				Action:      "remove",
-				Description: "test-description",
-				Tags:        []string{"tag-a", "tag-b"},
-				Meta:        map[string]json.RawMessage{"source": json.RawMessage(`"unit-test"`)},
-				Selector:    &model.Selector{EntityType: "CatalogService.Books"},
+				Action:   "remove",
+				Selector: &model.Selector{EntityType: "CatalogService.Books"},
 				Data: map[string]any{
 					"@Core.Description":     nil,
 					"@Core.LongDescription": nil,
 				},
 			},
 			{
-				Action:      "merge",
-				Description: "test-description",
-				Tags:        []string{"tag-a", "tag-b"},
-				Meta:        map[string]json.RawMessage{"source": json.RawMessage(`"unit-test"`)},
-				Selector:    &model.Selector{EntityType: "CatalogService.Books"},
+				Action:   "merge",
+				Selector: &model.Selector{EntityType: "CatalogService.Books"},
 				Data: map[string]any{
 					"@Core.Description":     "A book",
 					"@Core.LongDescription": "Long description",
 				},
 			},
 			{
-				Action:      "remove",
-				Description: "test-description",
-				Tags:        []string{"tag-a", "tag-b"},
-				Meta:        map[string]json.RawMessage{"source": json.RawMessage(`"unit-test"`)},
-				Selector:    &model.Selector{EntityType: "CatalogService.Books", PropertyType: "stock"},
-				Data:        map[string]any{"@Core.Description": nil},
+				Action:   "remove",
+				Selector: &model.Selector{EntityType: "CatalogService.Books", PropertyType: "stock"},
+				Data:     map[string]any{"@Core.Description": nil},
 			},
 			{
-				Action:      "merge",
-				Description: "test-description",
-				Tags:        []string{"tag-a", "tag-b"},
-				Meta:        map[string]json.RawMessage{"source": json.RawMessage(`"unit-test"`)},
-				Selector:    &model.Selector{EntityType: "CatalogService.Books", PropertyType: "stock"},
-				Data:        map[string]any{"@Core.Description": "Stock level"},
+				Action:   "merge",
+				Selector: &model.Selector{EntityType: "CatalogService.Books", PropertyType: "stock"},
+				Data:     map[string]any{"@Core.Description": "Stock level"},
 			},
 			{
-				Action:      "remove",
-				Description: "test-description",
-				Tags:        []string{"tag-a", "tag-b"},
-				Meta:        map[string]json.RawMessage{"source": json.RawMessage(`"unit-test"`)},
-				Selector:    &model.Selector{EntityType: "CatalogService.Books", PropertyType: "title"},
-				Data:        map[string]any{"@Core.Description": nil},
+				Action:   "remove",
+				Selector: &model.Selector{EntityType: "CatalogService.Books", PropertyType: "title"},
+				Data:     map[string]any{"@Core.Description": nil},
 			},
 			{
-				Action:      "merge",
-				Description: "test-description",
-				Tags:        []string{"tag-a", "tag-b"},
-				Meta:        map[string]json.RawMessage{"source": json.RawMessage(`"unit-test"`)},
-				Selector:    &model.Selector{EntityType: "CatalogService.Books", PropertyType: "title"},
-				Data:        map[string]any{"@Core.Description": "The title"},
+				Action:   "merge",
+				Selector: &model.Selector{EntityType: "CatalogService.Books", PropertyType: "title"},
+				Data:     map[string]any{"@Core.Description": "The title"},
 			},
 		},
 	)
@@ -372,11 +293,8 @@ func TestDecompose_DollarKeys_IgnoredAlongsideAnnotationsAndProperties(t *testin
 	testutils.AssertContainsInOrder(
 		t,
 		PatchDecomposer(0).Decompose(model.Patch{
-			Action:      "merge",
-			Description: "test-description",
-			Tags:        []string{"tag-a", "tag-b"},
-			Meta:        map[string]json.RawMessage{"source": json.RawMessage(`"unit-test"`)},
-			Selector:    &model.Selector{EntityType: "CatalogService.Books"},
+			Action:   "merge",
+			Selector: &model.Selector{EntityType: "CatalogService.Books"},
 			Data: map[string]any{
 				"$Kind":             "EntityType",
 				"@Core.Description": "A book",
@@ -385,36 +303,24 @@ func TestDecompose_DollarKeys_IgnoredAlongsideAnnotationsAndProperties(t *testin
 		}),
 		[]model.Patch{
 			{
-				Action:      "remove",
-				Description: "test-description",
-				Tags:        []string{"tag-a", "tag-b"},
-				Meta:        map[string]json.RawMessage{"source": json.RawMessage(`"unit-test"`)},
-				Selector:    &model.Selector{EntityType: "CatalogService.Books"},
-				Data:        map[string]any{"@Core.Description": nil},
+				Action:   "remove",
+				Selector: &model.Selector{EntityType: "CatalogService.Books"},
+				Data:     map[string]any{"@Core.Description": nil},
 			},
 			{
-				Action:      "merge",
-				Description: "test-description",
-				Tags:        []string{"tag-a", "tag-b"},
-				Meta:        map[string]json.RawMessage{"source": json.RawMessage(`"unit-test"`)},
-				Selector:    &model.Selector{EntityType: "CatalogService.Books"},
-				Data:        map[string]any{"@Core.Description": "A book"},
+				Action:   "merge",
+				Selector: &model.Selector{EntityType: "CatalogService.Books"},
+				Data:     map[string]any{"@Core.Description": "A book"},
 			},
 			{
-				Action:      "remove",
-				Description: "test-description",
-				Tags:        []string{"tag-a", "tag-b"},
-				Meta:        map[string]json.RawMessage{"source": json.RawMessage(`"unit-test"`)},
-				Selector:    &model.Selector{EntityType: "CatalogService.Books", PropertyType: "title"},
-				Data:        map[string]any{"@Core.Description": nil},
+				Action:   "remove",
+				Selector: &model.Selector{EntityType: "CatalogService.Books", PropertyType: "title"},
+				Data:     map[string]any{"@Core.Description": nil},
 			},
 			{
-				Action:      "merge",
-				Description: "test-description",
-				Tags:        []string{"tag-a", "tag-b"},
-				Meta:        map[string]json.RawMessage{"source": json.RawMessage(`"unit-test"`)},
-				Selector:    &model.Selector{EntityType: "CatalogService.Books", PropertyType: "title"},
-				Data:        map[string]any{"@Core.Description": "The title"},
+				Action:   "merge",
+				Selector: &model.Selector{EntityType: "CatalogService.Books", PropertyType: "title"},
+				Data:     map[string]any{"@Core.Description": "The title"},
 			},
 		},
 	)
@@ -423,16 +329,13 @@ func TestDecompose_DollarKeys_IgnoredAlongsideAnnotationsAndProperties(t *testin
 // ---- field preservation -----------------------------------------------------
 
 func TestDecompose_PatchFields_PreservedInAllProducedPatches(t *testing.T) {
-	// Action, Description, Tags, and Meta must be copied verbatim into every
+	// Action must be copied verbatim into every
 	// produced patch; only Selector and Data are rewritten.
 	testutils.AssertContainsInOrder(
 		t,
 		PatchDecomposer(0).Decompose(model.Patch{
-			Action:      "update",
-			Description: "test-description",
-			Tags:        []string{"tag-a", "tag-b"},
-			Meta:        map[string]json.RawMessage{"source": json.RawMessage(`"unit-test"`)},
-			Selector:    &model.Selector{EntityType: "CatalogService.Books"},
+			Action:   "update",
+			Selector: &model.Selector{EntityType: "CatalogService.Books"},
 			Data: map[string]any{
 				"@Core.Description": "A book",
 				"title":             map[string]any{"@Core.Description": "The title"},
@@ -440,20 +343,14 @@ func TestDecompose_PatchFields_PreservedInAllProducedPatches(t *testing.T) {
 		}),
 		[]model.Patch{
 			{
-				Action:      "update",
-				Description: "test-description",
-				Tags:        []string{"tag-a", "tag-b"},
-				Meta:        map[string]json.RawMessage{"source": json.RawMessage(`"unit-test"`)},
-				Selector:    &model.Selector{EntityType: "CatalogService.Books"},
-				Data:        map[string]any{"@Core.Description": "A book"},
+				Action:   "update",
+				Selector: &model.Selector{EntityType: "CatalogService.Books"},
+				Data:     map[string]any{"@Core.Description": "A book"},
 			},
 			{
-				Action:      "update",
-				Description: "test-description",
-				Tags:        []string{"tag-a", "tag-b"},
-				Meta:        map[string]json.RawMessage{"source": json.RawMessage(`"unit-test"`)},
-				Selector:    &model.Selector{EntityType: "CatalogService.Books", PropertyType: "title"},
-				Data:        map[string]any{"@Core.Description": "The title"},
+				Action:   "update",
+				Selector: &model.Selector{EntityType: "CatalogService.Books", PropertyType: "title"},
+				Data:     map[string]any{"@Core.Description": "The title"},
 			},
 		},
 	)
@@ -466,29 +363,20 @@ func TestDecompose_AnnotationPatch_SelectorFieldsUnchanged(t *testing.T) {
 	testutils.AssertContainsInOrder(
 		t,
 		PatchDecomposer(0).Decompose(model.Patch{
-			Action:      "merge",
-			Description: "test-description",
-			Tags:        []string{"tag-a", "tag-b"},
-			Meta:        map[string]json.RawMessage{"source": json.RawMessage(`"unit-test"`)},
-			Selector:    &model.Selector{EntityType: "CatalogService.Books", PropertyType: "title"},
-			Data:        map[string]any{"@Core.Description": "A book"},
+			Action:   "merge",
+			Selector: &model.Selector{EntityType: "CatalogService.Books", PropertyType: "title"},
+			Data:     map[string]any{"@Core.Description": "A book"},
 		}),
 		[]model.Patch{
 			{
-				Action:      "remove",
-				Description: "test-description",
-				Tags:        []string{"tag-a", "tag-b"},
-				Meta:        map[string]json.RawMessage{"source": json.RawMessage(`"unit-test"`)},
-				Selector:    &model.Selector{EntityType: "CatalogService.Books", PropertyType: "title"},
-				Data:        map[string]any{"@Core.Description": nil},
+				Action:   "remove",
+				Selector: &model.Selector{EntityType: "CatalogService.Books", PropertyType: "title"},
+				Data:     map[string]any{"@Core.Description": nil},
 			},
 			{
-				Action:      "merge",
-				Description: "test-description",
-				Tags:        []string{"tag-a", "tag-b"},
-				Meta:        map[string]json.RawMessage{"source": json.RawMessage(`"unit-test"`)},
-				Selector:    &model.Selector{EntityType: "CatalogService.Books", PropertyType: "title"},
-				Data:        map[string]any{"@Core.Description": "A book"},
+				Action:   "merge",
+				Selector: &model.Selector{EntityType: "CatalogService.Books", PropertyType: "title"},
+				Data:     map[string]any{"@Core.Description": "A book"},
 			},
 		},
 	)

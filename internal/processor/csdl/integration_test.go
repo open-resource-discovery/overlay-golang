@@ -16,7 +16,7 @@ var integrationInput = testutils.LoadFixture("testdata/odatademo.json")
 
 // applyIntegration applies the given overlay to the integration input fixture
 // and returns the parsed result document.
-func applyIntegration(t *testing.T, od model.OverlayDefinition) map[string]any {
+func applyIntegration(t *testing.T, od model.Overlay) map[string]any {
 	t.Helper()
 
 	definition := model.ResourceDefinition{
@@ -744,8 +744,8 @@ func TestIntegration_MultiPatch_RealisticOverlaySequence(t *testing.T) {
 	testutils.AssertDeepEquals(
 		t,
 		loadExpected("multi_patch_expected.json"),
-		applyIntegration(t, model.OverlayDefinition{
-			Overlay: model.Overlay{Patches: []model.Patch{
+		applyIntegration(t, model.Overlay{
+			Definitions: []model.OverlayDefinition{{Overlay: model.OrdOverlay{Patches: []model.Patch{
 				{
 					Action:   "merge",
 					Selector: &model.Selector{Namespace: "ODataDemo"},
@@ -766,7 +766,7 @@ func TestIntegration_MultiPatch_RealisticOverlaySequence(t *testing.T) {
 					Selector: &model.Selector{ComplexType: "ODataDemo.Address"},
 					Data:     map[string]any{"@Core.Description": "Postal address."},
 				},
-			}},
+			}}}},
 		}),
 	)
 }

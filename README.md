@@ -21,6 +21,8 @@ go get github.com/open-resource-discovery/overlay-golang
 
 ```go
 import (
+    "log"
+
     overlays "github.com/open-resource-discovery/overlay-golang"
     "github.com/open-resource-discovery/overlay-golang/model"
 )
@@ -29,45 +31,54 @@ definition := model.ResourceDefinition{
     OrdID:          "sap.example:apiResource:CustomerAPI:v1",
     DefinitionType: "openapi-v3",
     MediaType:      "application/json",
-    Content:        `{ ... }`, // raw document content
+    Visibility:     "public",
+    Content:        `{"openapi":"3.0.0","info":{"title":"Customer API","version":"1.0.0"},"paths":{"/customers":{"get":{"operationId":"getCustomer","responses":{"200":{"description":"OK"}}}}}}`,
 }
 
-patches := []model.OverlayDefinition{
-    {
-        Overlay: model.Overlay{
-            OrdOverlay: "0.1",
-            Target: &model.Target{OrdID: "sap.example:apiResource:CustomerAPI:v1"},
-            Patches: []model.Patch{
-                {
-                    Action:   "merge",
-                    Selector: &model.Selector{Operation: "getCustomer"},
-                    Data: map[string]any{
-                        "x-sap-visibility": "public",
-                    },
-                },
-            },
+overlay := model.Overlay{
+    Visibility: "public",
+    Purpose:    "ord:ai-enrichment",
+    Targets: []model.OverlayResourceTarget{{
+        OrdID: definition.OrdID,
+        ResourceDefinition: model.OverlayTargetResourceDefinition{
+            Type:       definition.DefinitionType,
+            MediaType:  definition.MediaType,
+            Visibility: definition.Visibility,
         },
-    },
+    }},
+    Definitions: []model.OverlayDefinition{{
+        Overlay: model.OrdOverlay{
+            Patches: []model.Patch{{
+                Action:   "merge",
+                Selector: &model.Selector{Operation: "getCustomer"},
+                Data:     map[string]any{"x-sap-visibility": "public"},
+            }},
+        },
+    }},
 }
 
-results, err := overlays.Apply(definition, patches)
-if err != nil {
-    log.Fatal(err)
+if overlays.IsApplicable(overlay, definition) {
+    result, err := overlays.Apply(overlay, definition)
+    if err != nil {
+        log.Fatal(err)
+    }
+    log.Print(result.Content) // patched document
 }
-// results[i].Content holds the patched document for each applicable overlay
 ```
 
-`Apply` returns one `model.ResourceDefinition` per overlay whose `Target` matched the definition. Each result's `Content` field holds the patched document as a string.
+`overlays.Apply(overlay, definition)` applies one overlay to one definition and returns a single `model.ResourceDefinition`. All loaded patch files in `overlay.Definitions` are applied in order. The result takes its purpose and visibility from the overlay resource; an omitted output purpose clears the input purpose. The input definition is preserved.
+
+**`overlays.Apply(...)` does not call `overlays.IsApplicable(...)`.** It applies the supplied overlay even when its targets do not match the definition. Callers are responsible for checking applicability before applying, as shown above.
 
 #### Checking applicability without applying
 
 ```go
-if overlays.IsApplicable(definition, overlayDef) {
+if overlays.IsApplicable(overlay, definition) {
     // overlay targets this definition
 }
 ```
 
-An overlay is applicable when every non-empty field of its `Target` (`OrdID`, `URL`, `DefinitionType`, `Perspective`) matches the corresponding field on the definition.
+A target matches when its resource ORD ID and input definition type, media type, visibility, and purpose all equal the corresponding definition fields. An omitted input purpose selects a definition without a purpose. `IsApplicable` returns false when there are no targets, and true when at least one target matches. The overlay resource’s output purpose and visibility do not affect input matching.
 
 ### Supported document types
 
@@ -81,73 +92,75 @@ The processor is selected automatically from `ResourceDefinition.DefinitionType`
 | `sap-csn-interop-effective-v1` | JSON | SAP CSN Interop — entity type and definition selectors |
 | `a2a-agent-card` | JSON | A2A Agent Card — skill (operation) selector |
 | *(any)* | `application/json` | Generic JSON — root and JSONPath selectors |
-| *(any)* | `application/yaml` | Generic YAML — root and JSONPath selectors |
+| *(any)* | `application/yaml`, `text/yaml` | Generic YAML — root and JSONPath selectors |
 
 ### Overlay model
 
-#### `ResourceDefinition`
+The models contain only fields used for target selection and patch application. They are partial representations of ORD documents; unrelated metadata is ignored when decoding JSON.
+
+#### ResourceDefinition
 
 Represents the API resource definition file to be patched.
 
 ```go
 type ResourceDefinition struct {
     OrdID          string
-    URL            string
-    DefinitionType string  // selects the processor; see table above
-    MediaType      string  // fallback processor selection
-    Content        string  // raw document text (JSON, YAML, or XML)
-    Perspective    string  // "system-type" | "system-version" | "system-instance"
+    DefinitionType string // selects the processor; see table above
+    MediaType      string // fallback processor selection
+    Content        string // raw document text (JSON, YAML, or XML)
     Visibility     string
     Purpose        string
-    DescribedSystemType     *SystemType
-    DescribedSystemVersion  *SystemVersion
-    DescribedSystemInstance *SystemInstance
 }
 ```
 
-#### `OverlayDefinition`
+#### Overlay and OverlayDefinition
 
-Wraps an `Overlay` (a `Target` and a list of `Patch` operations).
+An overlay carries target criteria, output metadata, and loaded patch files. Callers must retrieve and parse patch files into `OverlayDefinition.Overlay` before applying; the library does not fetch definition URLs.
 
 ```go
-type OverlayDefinition struct {
-    Overlay Overlay
-}
-
 type Overlay struct {
-    OrdOverlay  string   // overlay spec version, e.g. "0.1"
-    Target      *Target
-    Perspective string
-    Patches     []Patch
+    Visibility  string
+    Purpose     string
+    Targets     []OverlayResourceTarget
+    Definitions []OverlayDefinition
+}
+
+type OverlayDefinition struct {
+    Overlay OrdOverlay // loaded patch document; excluded from JSON
+}
+
+type OrdOverlay struct {
+    Patches []Patch
 }
 ```
 
-#### `Target`
+#### OverlayResourceTarget
 
-Identifies which resource definition to patch. At least one field must be set.
+Identifies the resource and concrete input definition to patch.
 
 ```go
-type Target struct {
-    OrdID          string   // ORD ID of the target resource
-    URL            string   // direct URL to the definition file
-    CorrelationIDs []string // external registry references
-    DefinitionType string   // e.g. "openapi-v3", "edmx"
-    SystemInstance *SystemInstance
+type OverlayResourceTarget struct {
+    OrdID              string
+    ResourceDefinition OverlayTargetResourceDefinition
+}
+
+type OverlayTargetResourceDefinition struct {
+    Type       string
+    MediaType  string
+    Visibility string
+    Purpose    string // empty selects an input without a purpose
 }
 ```
 
-#### `Patch`
+#### Patch
 
-A single patch operation applied to the element identified by `Selector`.
+A single patch operation applied to the element identified by Selector.
 
 ```go
 type Patch struct {
-    Action      string    // "merge" | "update" | "remove"
-    Selector    *Selector
-    Data        any       // payload for merge/update; nil-keyed map for targeted remove
-    Description string    // informational only
-    Tags        []string
-    Meta        map[string]json.RawMessage
+    Action   string // "merge" | "update" | "remove"
+    Selector *Selector
+    Data     any    // payload for merge/update; nil-keyed map for targeted remove
 }
 ```
 
@@ -161,7 +174,7 @@ type Patch struct {
 
 #### `Selector`
 
-Exactly one field should be set per patch. Concept-level selectors are preferred over `JSONPath` — they are resilient to format changes and document restructuring.
+Choose one selector form per patch. Some forms combine fields, such as `EntityType` with `PropertyType`, or `Operation` with `Parameter` or `ReturnType`. Concept-level selectors are preferred over `JSONPath` — they are resilient to format changes and document restructuring.
 
 | Field | Targets |
 |---|---|
@@ -197,7 +210,7 @@ go test -tags unit ./...
 go test -tags integration ./...
 
 # Run unit and integration tests together
-go vet -tags unit,integration ./...
+go test -tags unit,integration ./...
 ```
 
 ## Support, Feedback, Contributing

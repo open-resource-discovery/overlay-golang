@@ -355,10 +355,51 @@ func TestCreateFor_ReturnedProcessor_ImplementsOverlayProcessorInterface(t *test
 			p := MustCreateFor(tc.definition)
 
 			// Verify the interface is satisfied by calling Apply with an empty overlay.
-			if _, err := p.Apply(model.OverlayDefinition{
-				Overlay: model.Overlay{Patches: []model.Patch{}},
+			if _, err := p.Apply(model.Overlay{
+				Definitions: []model.OverlayDefinition{{Overlay: model.OrdOverlay{Patches: []model.Patch{}}}},
 			}); err != nil {
 				t.Fatalf("Apply(empty overlay): %v", err)
+			}
+		})
+	}
+}
+
+func TestApply_MultipleDefinitions_AppliedInOrder(t *testing.T) {
+	cases := []struct {
+		name       string
+		definition model.ResourceDefinition
+	}{
+		{"json", model.ResourceDefinition{MediaType: "application/json", Content: minimalJSON}},
+		{"yaml", model.ResourceDefinition{MediaType: "application/yaml", Content: minimalYAML}},
+		{"openapi", model.ResourceDefinition{DefinitionType: "openapi-v3", MediaType: "application/json", Content: minimalJSON}},
+		{"csdl", model.ResourceDefinition{DefinitionType: "csdl-json", MediaType: "application/json", Content: minimalCSDL}},
+		{"csn", model.ResourceDefinition{DefinitionType: "sap-csn-interop-effective-v1", MediaType: "application/json", Content: minimalCSN}},
+		{"a2a", model.ResourceDefinition{DefinitionType: "a2a-agent-card", MediaType: "application/json", Content: minimalA2A}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			first := testutils.OnePatch("merge", model.Selector{JSONPath: "$"}, map[string]any{"x-first": true, "x-order": "first"})
+			second := testutils.OnePatch("merge", model.Selector{JSONPath: "$"}, map[string]any{"x-second": true, "x-order": "second"})
+			overlay := model.Overlay{Definitions: append(first.Definitions, second.Definitions...), Purpose: "ord:ai-enrichment", Visibility: "public"}
+			p := MustCreateFor(tc.definition)
+			rd, err := p.Apply(overlay)
+			if err != nil {
+				t.Fatalf("Apply: %v", err)
+			}
+			doc := testutils.UnmarshalResult[map[string]any](t, rd.MediaType, rd.Content)
+			if doc["x-first"] != true || doc["x-second"] != true || doc["x-order"] != "second" {
+				t.Errorf("unexpected result: %v", doc)
+			}
+			if rd.Purpose != overlay.Purpose || rd.Visibility != overlay.Visibility {
+				t.Errorf("result must use resource metadata: %+v", rd)
+			}
+			original, err := p.Apply(testutils.NoPatches())
+			if err != nil {
+				t.Fatalf("Apply without patches: %v", err)
+			}
+			doc = testutils.UnmarshalResult[map[string]any](t, original.MediaType, original.Content)
+			if _, ok := doc["x-order"]; ok {
+				t.Error("patch files mutated the processor's original content")
 			}
 		})
 	}

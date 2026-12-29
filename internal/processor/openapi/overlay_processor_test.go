@@ -44,7 +44,7 @@ func newYAMLProcessor(t *testing.T) *OverlayProcessor {
 }
 
 // applyJSON runs Apply on a JSON processor and returns the result as a map.
-func applyJSON(t *testing.T, p *OverlayProcessor, od model.OverlayDefinition) map[string]any {
+func applyJSON(t *testing.T, p *OverlayProcessor, od model.Overlay) map[string]any {
 	t.Helper()
 	rd, err := p.Apply(od)
 	if err != nil {
@@ -54,7 +54,7 @@ func applyJSON(t *testing.T, p *OverlayProcessor, od model.OverlayDefinition) ma
 }
 
 // applyYAML runs Apply on a YAML processor and returns the result as a map.
-func applyYAML(t *testing.T, p *OverlayProcessor, od model.OverlayDefinition) map[string]any {
+func applyYAML(t *testing.T, p *OverlayProcessor, od model.Overlay) map[string]any {
 	t.Helper()
 	rd, err := p.Apply(od)
 	if err != nil {
@@ -131,9 +131,10 @@ func TestNewOverlayProcessor_InvalidYAML_ReturnsError(t *testing.T) {
 // ---- Apply: output fields ---------------------------------------------------
 
 func TestApply_OutputFields_PurposeAndVisibilitySet_JSON(t *testing.T) {
-	rd, err := newJSONProcessor(t).Apply(model.OverlayDefinition{
+	rd, err := newJSONProcessor(t).Apply(model.Overlay{Visibility: "public",
 		Purpose: "test-purpose",
-		Overlay: model.Overlay{Visibility: "public", Patches: []model.Patch{}},
+
+		Definitions: []model.OverlayDefinition{{Overlay: model.OrdOverlay{Patches: []model.Patch{}}}},
 	})
 	if err != nil {
 		t.Fatalf("Apply: %v", err)
@@ -147,9 +148,10 @@ func TestApply_OutputFields_PurposeAndVisibilitySet_JSON(t *testing.T) {
 }
 
 func TestApply_OutputFields_PurposeAndVisibilitySet_YAML(t *testing.T) {
-	rd, err := newYAMLProcessor(t).Apply(model.OverlayDefinition{
+	rd, err := newYAMLProcessor(t).Apply(model.Overlay{Visibility: "public",
 		Purpose: "test-purpose",
-		Overlay: model.Overlay{Visibility: "public", Patches: []model.Patch{}},
+
+		Definitions: []model.OverlayDefinition{{Overlay: model.OrdOverlay{Patches: []model.Patch{}}}},
 	})
 	if err != nil {
 		t.Fatalf("Apply: %v", err)
@@ -167,20 +169,16 @@ func TestApply_OutputFields_OriginalDefinitionFieldsPreserved(t *testing.T) {
 		Content:    marshaller.MustMarshal("application/json", petstoreDocJSON),
 		MediaType:  "application/json",
 		OrdID:      "sap.sm:resourceDefinition:petstore:v1",
-		URL:        "https://example.com/petstore.json",
 		Visibility: "internal",
 	})
-	rd, err := p.Apply(model.OverlayDefinition{
-		Overlay: model.Overlay{Visibility: "public", Patches: []model.Patch{}},
+	rd, err := p.Apply(model.Overlay{Visibility: "public",
+		Definitions: []model.OverlayDefinition{{Overlay: model.OrdOverlay{Patches: []model.Patch{}}}},
 	})
 	if err != nil {
 		t.Fatalf("Apply: %v", err)
 	}
 	if rd.OrdID != "sap.sm:resourceDefinition:petstore:v1" {
 		t.Errorf("OrdID: got %q, want original value", rd.OrdID)
-	}
-	if rd.URL != "https://example.com/petstore.json" {
-		t.Errorf("URL: got %q, want original value", rd.URL)
 	}
 	if rd.Visibility != "public" {
 		t.Errorf("Visibility: got %q, want %q (from overlay)", rd.Visibility, "public")
@@ -191,8 +189,8 @@ func TestApply_OutputFields_OriginalDefinitionFieldsPreserved(t *testing.T) {
 
 func TestApply_NoPatch_ContentUnchanged_JSON(t *testing.T) {
 	p := newJSONProcessor(t)
-	result := applyJSON(t, p, model.OverlayDefinition{
-		Overlay: model.Overlay{Patches: []model.Patch{}},
+	result := applyJSON(t, p, model.Overlay{
+		Definitions: []model.OverlayDefinition{{Overlay: model.OrdOverlay{Patches: []model.Patch{}}}},
 	})
 	if !reflect.DeepEqual(result["info"], petstoreDocJSON["info"]) {
 		t.Error("info changed without any patches (JSON)")
@@ -201,8 +199,8 @@ func TestApply_NoPatch_ContentUnchanged_JSON(t *testing.T) {
 
 func TestApply_NoPatch_ContentUnchanged_YAML(t *testing.T) {
 	p := newYAMLProcessor(t)
-	result := applyYAML(t, p, model.OverlayDefinition{
-		Overlay: model.Overlay{Patches: []model.Patch{}},
+	result := applyYAML(t, p, model.Overlay{
+		Definitions: []model.OverlayDefinition{{Overlay: model.OrdOverlay{Patches: []model.Patch{}}}},
 	})
 	if result["title"] == nil && petstoreDocYAML["title"] != nil {
 		t.Error("title changed without any patches (YAML)")
@@ -214,17 +212,17 @@ func TestApply_NoPatch_ContentUnchanged_YAML(t *testing.T) {
 
 func TestApply_DoesNotMutateOriginal_JSON(t *testing.T) {
 	p := newJSONProcessor(t)
-	applyJSON(t, p, model.OverlayDefinition{
-		Overlay: model.Overlay{Patches: []model.Patch{
+	applyJSON(t, p, model.Overlay{
+		Definitions: []model.OverlayDefinition{{Overlay: model.OrdOverlay{Patches: []model.Patch{
 			{
 				Action:   "merge",
 				Selector: &model.Selector{JSONPath: "$.info"},
 				Data:     map[string]any{"mutated": true},
 			},
-		}},
+		}}}},
 	})
-	result := applyJSON(t, p, model.OverlayDefinition{
-		Overlay: model.Overlay{Patches: []model.Patch{}},
+	result := applyJSON(t, p, model.Overlay{
+		Definitions: []model.OverlayDefinition{{Overlay: model.OrdOverlay{Patches: []model.Patch{}}}},
 	})
 	info := testutils.Get(t, result, "info").(map[string]any)
 	if _, ok := info["mutated"]; ok {
@@ -234,17 +232,17 @@ func TestApply_DoesNotMutateOriginal_JSON(t *testing.T) {
 
 func TestApply_DoesNotMutateOriginal_YAML(t *testing.T) {
 	p := newYAMLProcessor(t)
-	applyYAML(t, p, model.OverlayDefinition{
-		Overlay: model.Overlay{Patches: []model.Patch{
+	applyYAML(t, p, model.Overlay{
+		Definitions: []model.OverlayDefinition{{Overlay: model.OrdOverlay{Patches: []model.Patch{
 			{
 				Action:   "merge",
 				Selector: &model.Selector{JSONPath: "$.info"},
 				Data:     map[string]any{"mutated": true},
 			},
-		}},
+		}}}},
 	})
-	result := applyYAML(t, p, model.OverlayDefinition{
-		Overlay: model.Overlay{Patches: []model.Patch{}},
+	result := applyYAML(t, p, model.Overlay{
+		Definitions: []model.OverlayDefinition{{Overlay: model.OrdOverlay{Patches: []model.Patch{}}}},
 	})
 	info := testutils.Get(t, result, "info").(map[string]any)
 	if _, ok := info["mutated"]; ok {
@@ -255,14 +253,14 @@ func TestApply_DoesNotMutateOriginal_YAML(t *testing.T) {
 // ---- Apply: merge action (JSON) ---------------------------------------------
 
 func TestApply_Merge_NestedObject_AddsKey_JSON(t *testing.T) {
-	result := applyJSON(t, newJSONProcessor(t), model.OverlayDefinition{
-		Overlay: model.Overlay{Patches: []model.Patch{
+	result := applyJSON(t, newJSONProcessor(t), model.Overlay{
+		Definitions: []model.OverlayDefinition{{Overlay: model.OrdOverlay{Patches: []model.Patch{
 			{
 				Action:   "merge",
 				Selector: &model.Selector{JSONPath: "$.info"},
 				Data:     map[string]any{"x-owner": "team-x"},
 			},
-		}},
+		}}}},
 	})
 	if got := testutils.Get(t, result, "info", "x-owner"); got != "team-x" {
 		t.Errorf("info.x-owner: got %v, want %q", got, "team-x")
@@ -270,14 +268,14 @@ func TestApply_Merge_NestedObject_AddsKey_JSON(t *testing.T) {
 }
 
 func TestApply_Merge_NestedObject_PreservesExistingKeys_JSON(t *testing.T) {
-	result := applyJSON(t, newJSONProcessor(t), model.OverlayDefinition{
-		Overlay: model.Overlay{Patches: []model.Patch{
+	result := applyJSON(t, newJSONProcessor(t), model.Overlay{
+		Definitions: []model.OverlayDefinition{{Overlay: model.OrdOverlay{Patches: []model.Patch{
 			{
 				Action:   "merge",
 				Selector: &model.Selector{JSONPath: "$.info"},
 				Data:     map[string]any{"x-owner": "team-x"},
 			},
-		}},
+		}}}},
 	})
 	if got := testutils.Get(t, result, "info", "title"); got != "Petstore" {
 		t.Errorf("info.title: got %v, want %q", got, "Petstore")
@@ -285,14 +283,14 @@ func TestApply_Merge_NestedObject_PreservesExistingKeys_JSON(t *testing.T) {
 }
 
 func TestApply_Merge_ExistingKey_Overwrites_JSON(t *testing.T) {
-	result := applyJSON(t, newJSONProcessor(t), model.OverlayDefinition{
-		Overlay: model.Overlay{Patches: []model.Patch{
+	result := applyJSON(t, newJSONProcessor(t), model.Overlay{
+		Definitions: []model.OverlayDefinition{{Overlay: model.OrdOverlay{Patches: []model.Patch{
 			{
 				Action:   "merge",
 				Selector: &model.Selector{JSONPath: "$.info"},
 				Data:     map[string]any{"title": "NewTitle"},
 			},
-		}},
+		}}}},
 	})
 	if got := testutils.Get(t, result, "info", "title"); got != "NewTitle" {
 		t.Errorf("info.title: got %v, want %q", got, "NewTitle")
@@ -304,14 +302,14 @@ func TestApply_Merge_RootSelector_AddsKey_JSON(t *testing.T) {
 		Content:   `{"openapi":"3.0.3","info":{"title":"T","version":"1"}}`,
 		MediaType: "application/json",
 	})
-	result := applyJSON(t, p, model.OverlayDefinition{
-		Overlay: model.Overlay{Patches: []model.Patch{
+	result := applyJSON(t, p, model.Overlay{
+		Definitions: []model.OverlayDefinition{{Overlay: model.OrdOverlay{Patches: []model.Patch{
 			{
 				Action:   "merge",
 				Selector: &model.Selector{Root: utils.Ptr(true)},
 				Data:     map[string]any{"x-overlay": "applied"},
 			},
-		}},
+		}}}},
 	})
 	if result["x-overlay"] != "applied" {
 		t.Errorf("x-overlay: got %v, want %q", result["x-overlay"], "applied")
@@ -322,14 +320,14 @@ func TestApply_Merge_RootSelector_AddsKey_JSON(t *testing.T) {
 }
 
 func TestApply_Merge_Operation_AddsKey_JSON(t *testing.T) {
-	result := applyJSON(t, newJSONProcessor(t), model.OverlayDefinition{
-		Overlay: model.Overlay{Patches: []model.Patch{
+	result := applyJSON(t, newJSONProcessor(t), model.Overlay{
+		Definitions: []model.OverlayDefinition{{Overlay: model.OrdOverlay{Patches: []model.Patch{
 			{
 				Action:   "merge",
 				Selector: &model.Selector{Operation: "listPets"},
 				Data:     map[string]any{"x-deprecated": true},
 			},
-		}},
+		}}}},
 	})
 	op := operationByID(t, result, "listPets")
 	if op["x-deprecated"] != true {
@@ -338,11 +336,11 @@ func TestApply_Merge_Operation_AddsKey_JSON(t *testing.T) {
 }
 
 func TestApply_Merge_MultiplePatches_AllApplied_JSON(t *testing.T) {
-	result := applyJSON(t, newJSONProcessor(t), model.OverlayDefinition{
-		Overlay: model.Overlay{Patches: []model.Patch{
+	result := applyJSON(t, newJSONProcessor(t), model.Overlay{
+		Definitions: []model.OverlayDefinition{{Overlay: model.OrdOverlay{Patches: []model.Patch{
 			{Action: "merge", Selector: &model.Selector{JSONPath: "$.info"}, Data: map[string]any{"x-category": "a"}},
 			{Action: "merge", Selector: &model.Selector{JSONPath: "$.info"}, Data: map[string]any{"x-owner": "team-y"}},
-		}},
+		}}}},
 	})
 	if got := testutils.Get(t, result, "info", "x-category"); got != "a" {
 		t.Errorf("x-category: got %v, want %q", got, "a")
@@ -355,14 +353,14 @@ func TestApply_Merge_MultiplePatches_AllApplied_JSON(t *testing.T) {
 // ---- Apply: merge action (YAML) ---------------------------------------------
 
 func TestApply_Merge_NestedObject_AddsKey_YAML(t *testing.T) {
-	result := applyYAML(t, newYAMLProcessor(t), model.OverlayDefinition{
-		Overlay: model.Overlay{Patches: []model.Patch{
+	result := applyYAML(t, newYAMLProcessor(t), model.Overlay{
+		Definitions: []model.OverlayDefinition{{Overlay: model.OrdOverlay{Patches: []model.Patch{
 			{
 				Action:   "merge",
 				Selector: &model.Selector{JSONPath: "$.info"},
 				Data:     map[string]any{"x-owner": "team-x"},
 			},
-		}},
+		}}}},
 	})
 	if got := testutils.Get(t, result, "info", "x-owner"); got != "team-x" {
 		t.Errorf("info.x-owner: got %v, want %q", got, "team-x")
@@ -370,14 +368,14 @@ func TestApply_Merge_NestedObject_AddsKey_YAML(t *testing.T) {
 }
 
 func TestApply_Merge_Operation_AddsKey_YAML(t *testing.T) {
-	result := applyYAML(t, newYAMLProcessor(t), model.OverlayDefinition{
-		Overlay: model.Overlay{Patches: []model.Patch{
+	result := applyYAML(t, newYAMLProcessor(t), model.Overlay{
+		Definitions: []model.OverlayDefinition{{Overlay: model.OrdOverlay{Patches: []model.Patch{
 			{
 				Action:   "merge",
 				Selector: &model.Selector{Operation: "createPets"},
 				Data:     map[string]any{"x-deprecated": true},
 			},
-		}},
+		}}}},
 	})
 	op := operationByID(t, result, "createPets")
 	if op["x-deprecated"] != true {
@@ -388,14 +386,14 @@ func TestApply_Merge_Operation_AddsKey_YAML(t *testing.T) {
 // ---- Apply: update action ---------------------------------------------------
 
 func TestApply_Update_NestedObject_ReplacesNode_JSON(t *testing.T) {
-	result := applyJSON(t, newJSONProcessor(t), model.OverlayDefinition{
-		Overlay: model.Overlay{Patches: []model.Patch{
+	result := applyJSON(t, newJSONProcessor(t), model.Overlay{
+		Definitions: []model.OverlayDefinition{{Overlay: model.OrdOverlay{Patches: []model.Patch{
 			{
 				Action:   "update",
 				Selector: &model.Selector{JSONPath: "$.info"},
 				Data:     map[string]any{"title": "Replaced"},
 			},
-		}},
+		}}}},
 	})
 	info := testutils.Get(t, result, "info").(map[string]any)
 	if info["title"] != "Replaced" {
@@ -411,14 +409,14 @@ func TestApply_Update_Root_ReplacesEntireDocument_JSON(t *testing.T) {
 		Content:   `{"openapi":"3.0.3","info":{"title":"T","version":"1"}}`,
 		MediaType: "application/json",
 	})
-	result := applyJSON(t, p, model.OverlayDefinition{
-		Overlay: model.Overlay{Patches: []model.Patch{
+	result := applyJSON(t, p, model.Overlay{
+		Definitions: []model.OverlayDefinition{{Overlay: model.OrdOverlay{Patches: []model.Patch{
 			{
 				Action:   "update",
 				Selector: &model.Selector{Root: utils.Ptr(true)},
 				Data:     map[string]any{"openapi": "3.1.0"},
 			},
-		}},
+		}}}},
 	})
 	if result["openapi"] != "3.1.0" {
 		t.Errorf("openapi: got %v, want %q", result["openapi"], "3.1.0")
@@ -429,14 +427,14 @@ func TestApply_Update_Root_ReplacesEntireDocument_JSON(t *testing.T) {
 }
 
 func TestApply_Update_NestedObject_ReplacesNode_YAML(t *testing.T) {
-	result := applyYAML(t, newYAMLProcessor(t), model.OverlayDefinition{
-		Overlay: model.Overlay{Patches: []model.Patch{
+	result := applyYAML(t, newYAMLProcessor(t), model.Overlay{
+		Definitions: []model.OverlayDefinition{{Overlay: model.OrdOverlay{Patches: []model.Patch{
 			{
 				Action:   "update",
 				Selector: &model.Selector{JSONPath: "$.info"},
 				Data:     map[string]any{"title": "Replaced"},
 			},
-		}},
+		}}}},
 	})
 	info := testutils.Get(t, result, "info").(map[string]any)
 	if info["title"] != "Replaced" {
@@ -452,14 +450,14 @@ func TestApply_Update_NestedObject_ReplacesNode_YAML(t *testing.T) {
 func TestApply_Remove_TargetedNode_DeletesNode_JSON(t *testing.T) {
 	// The openapi overlay processor applies patches directly without decomposition.
 	// A remove selector targets the node itself — here we remove $.externalDocs.
-	result := applyJSON(t, newJSONProcessor(t), model.OverlayDefinition{
-		Overlay: model.Overlay{Patches: []model.Patch{
+	result := applyJSON(t, newJSONProcessor(t), model.Overlay{
+		Definitions: []model.OverlayDefinition{{Overlay: model.OrdOverlay{Patches: []model.Patch{
 			{
 				Action:   "remove",
 				Selector: &model.Selector{JSONPath: "$.externalDocs"},
 				Data:     nil,
 			},
-		}},
+		}}}},
 	})
 	if _, exists := result["externalDocs"]; exists {
 		t.Error("externalDocs should have been removed but still exists")
@@ -471,14 +469,14 @@ func TestApply_Remove_TargetedNode_DeletesNode_JSON(t *testing.T) {
 }
 
 func TestApply_Remove_TargetedNode_DeletesNode_YAML(t *testing.T) {
-	result := applyYAML(t, newYAMLProcessor(t), model.OverlayDefinition{
-		Overlay: model.Overlay{Patches: []model.Patch{
+	result := applyYAML(t, newYAMLProcessor(t), model.Overlay{
+		Definitions: []model.OverlayDefinition{{Overlay: model.OrdOverlay{Patches: []model.Patch{
 			{
 				Action:   "remove",
 				Selector: &model.Selector{JSONPath: "$.externalDocs"},
 				Data:     nil,
 			},
-		}},
+		}}}},
 	})
 	if _, exists := result["externalDocs"]; exists {
 		t.Error("externalDocs should have been removed but still exists (YAML)")
@@ -489,14 +487,14 @@ func TestApply_Remove_TargetedNode_DeletesNode_YAML(t *testing.T) {
 }
 
 func TestApply_Remove_NilData_RemovesTargetedNode_JSON(t *testing.T) {
-	result := applyJSON(t, newJSONProcessor(t), model.OverlayDefinition{
-		Overlay: model.Overlay{Patches: []model.Patch{
+	result := applyJSON(t, newJSONProcessor(t), model.Overlay{
+		Definitions: []model.OverlayDefinition{{Overlay: model.OrdOverlay{Patches: []model.Patch{
 			{
 				Action:   "remove",
 				Selector: &model.Selector{JSONPath: "$.externalDocs"},
 				Data:     nil,
 			},
-		}},
+		}}}},
 	})
 	if _, exists := result["externalDocs"]; exists {
 		t.Error("externalDocs should have been removed when Data is nil")
@@ -504,14 +502,14 @@ func TestApply_Remove_NilData_RemovesTargetedNode_JSON(t *testing.T) {
 }
 
 func TestApply_Remove_NilData_RemovesTargetedNode_YAML(t *testing.T) {
-	result := applyYAML(t, newYAMLProcessor(t), model.OverlayDefinition{
-		Overlay: model.Overlay{Patches: []model.Patch{
+	result := applyYAML(t, newYAMLProcessor(t), model.Overlay{
+		Definitions: []model.OverlayDefinition{{Overlay: model.OrdOverlay{Patches: []model.Patch{
 			{
 				Action:   "remove",
 				Selector: &model.Selector{JSONPath: "$.externalDocs"},
 				Data:     nil,
 			},
-		}},
+		}}}},
 	})
 	if _, exists := result["externalDocs"]; exists {
 		t.Error("externalDocs should have been removed when Data is nil (YAML)")
@@ -519,14 +517,14 @@ func TestApply_Remove_NilData_RemovesTargetedNode_YAML(t *testing.T) {
 }
 
 func TestApply_RootSelector_Remove_ReturnsError_JSON(t *testing.T) {
-	_, err := newJSONProcessor(t).Apply(model.OverlayDefinition{
-		Overlay: model.Overlay{Patches: []model.Patch{
+	_, err := newJSONProcessor(t).Apply(model.Overlay{
+		Definitions: []model.OverlayDefinition{{Overlay: model.OrdOverlay{Patches: []model.Patch{
 			{
 				Action:   "remove",
 				Selector: &model.Selector{Root: utils.Ptr(true)},
 				Data:     nil,
 			},
-		}},
+		}}}},
 	})
 	if err == nil {
 		t.Fatal("expected root remove to return an error")
@@ -534,14 +532,14 @@ func TestApply_RootSelector_Remove_ReturnsError_JSON(t *testing.T) {
 }
 
 func TestApply_Remove_Operation_DeletesOperation_JSON(t *testing.T) {
-	result := applyJSON(t, newJSONProcessor(t), model.OverlayDefinition{
-		Overlay: model.Overlay{Patches: []model.Patch{
+	result := applyJSON(t, newJSONProcessor(t), model.Overlay{
+		Definitions: []model.OverlayDefinition{{Overlay: model.OrdOverlay{Patches: []model.Patch{
 			{
 				Action:   "remove",
 				Selector: &model.Selector{Operation: "createPets"},
 				Data:     nil,
 			},
-		}},
+		}}}},
 	})
 	paths := result["paths"].(map[string]any)
 	pets := paths["/pets"].(map[string]any)
@@ -581,12 +579,12 @@ func TestResolve_RemoveAbsentOperationParameter_DoesNotReturnError(t *testing.T)
 // ---- Apply: patch ordering --------------------------------------------------
 
 func TestApply_PatchesAppliedInOrder_JSON(t *testing.T) {
-	result := applyJSON(t, newJSONProcessor(t), model.OverlayDefinition{
-		Overlay: model.Overlay{Patches: []model.Patch{
+	result := applyJSON(t, newJSONProcessor(t), model.Overlay{
+		Definitions: []model.OverlayDefinition{{Overlay: model.OrdOverlay{Patches: []model.Patch{
 			{Action: "merge", Selector: &model.Selector{JSONPath: "$.info"}, Data: map[string]any{"x-category": "a"}},
 			{Action: "merge", Selector: &model.Selector{JSONPath: "$.info"}, Data: map[string]any{"x-category": "b"}},
 			{Action: "merge", Selector: &model.Selector{JSONPath: "$.info"}, Data: map[string]any{"x-category": "c"}},
-		}},
+		}}}},
 	})
 	if got := testutils.Get(t, result, "info", "x-category"); got != "c" {
 		t.Errorf("x-category: got %v, want %q", got, "c")
@@ -596,12 +594,12 @@ func TestApply_PatchesAppliedInOrder_JSON(t *testing.T) {
 func TestApply_MixedActions_AppliedInOrder_JSON(t *testing.T) {
 	// merge adds x-sap-ext, remove deletes externalDocs, merge adds a top-level key.
 	// No decomposer: each selector targets the node that will be acted on directly.
-	result := applyJSON(t, newJSONProcessor(t), model.OverlayDefinition{
-		Overlay: model.Overlay{Patches: []model.Patch{
+	result := applyJSON(t, newJSONProcessor(t), model.Overlay{
+		Definitions: []model.OverlayDefinition{{Overlay: model.OrdOverlay{Patches: []model.Patch{
 			{Action: "merge", Selector: &model.Selector{JSONPath: "$.info"}, Data: map[string]any{"x-category": "first"}},
 			{Action: "remove", Selector: &model.Selector{JSONPath: "$.externalDocs"}, Data: nil},
 			{Action: "merge", Selector: &model.Selector{JSONPath: "$.info"}, Data: map[string]any{"x-category": "final"}},
-		}},
+		}}}},
 	})
 	if got := testutils.Get(t, result, "info", "x-category"); got != "final" {
 		t.Errorf("x-category: got %v, want %q", got, "final")
@@ -614,14 +612,14 @@ func TestApply_MixedActions_AppliedInOrder_JSON(t *testing.T) {
 // ---- Apply: error paths -----------------------------------------------------
 
 func TestApply_UnknownAction_ReturnsError_JSON(t *testing.T) {
-	_, err := newJSONProcessor(t).Apply(model.OverlayDefinition{
-		Overlay: model.Overlay{Patches: []model.Patch{
+	_, err := newJSONProcessor(t).Apply(model.Overlay{
+		Definitions: []model.OverlayDefinition{{Overlay: model.OrdOverlay{Patches: []model.Patch{
 			{
 				Action:   "upsert",
 				Selector: &model.Selector{JSONPath: "$.info"},
 				Data:     map[string]any{"title": nil},
 			},
-		}},
+		}}}},
 	})
 	if err == nil {
 		t.Fatal("expected error for unknown action, got nil")
@@ -631,14 +629,14 @@ func TestApply_UnknownAction_ReturnsError_JSON(t *testing.T) {
 func TestApply_JSONPath_NotFound_Merge_CreatesNode_JSON(t *testing.T) {
 	// JSONPath selectors may now point to non-existing parts of the document.
 	// A merge via a non-existent path creates the node rather than being a no-op.
-	result := applyJSON(t, newJSONProcessor(t), model.OverlayDefinition{
-		Overlay: model.Overlay{Patches: []model.Patch{
+	result := applyJSON(t, newJSONProcessor(t), model.Overlay{
+		Definitions: []model.OverlayDefinition{{Overlay: model.OrdOverlay{Patches: []model.Patch{
 			{
 				Action:   "merge",
 				Selector: &model.Selector{JSONPath: "$.nonexistent"},
 				Data:     map[string]any{"key": "created"},
 			},
-		}},
+		}}}},
 	})
 	node, exists := result["nonexistent"]
 	if !exists {
@@ -655,14 +653,14 @@ func TestApply_JSONPath_NotFound_Merge_CreatesNode_JSON(t *testing.T) {
 
 func TestApply_JSONPath_NotFound_Update_CreatesNode_JSON(t *testing.T) {
 	// An update via a non-existent JSONPath creates the node rather than being a no-op.
-	result := applyJSON(t, newJSONProcessor(t), model.OverlayDefinition{
-		Overlay: model.Overlay{Patches: []model.Patch{
+	result := applyJSON(t, newJSONProcessor(t), model.Overlay{
+		Definitions: []model.OverlayDefinition{{Overlay: model.OrdOverlay{Patches: []model.Patch{
 			{
 				Action:   "update",
 				Selector: &model.Selector{JSONPath: "$.newnode"},
 				Data:     map[string]any{"key": "value"},
 			},
-		}},
+		}}}},
 	})
 	node, exists := result["newnode"]
 	if !exists {
@@ -679,14 +677,14 @@ func TestApply_JSONPath_NotFound_Update_CreatesNode_JSON(t *testing.T) {
 
 func TestApply_JSONPath_NotFound_Merge_CreatesNode_YAML(t *testing.T) {
 	// Same creation behavior applies for YAML documents.
-	result := applyYAML(t, newYAMLProcessor(t), model.OverlayDefinition{
-		Overlay: model.Overlay{Patches: []model.Patch{
+	result := applyYAML(t, newYAMLProcessor(t), model.Overlay{
+		Definitions: []model.OverlayDefinition{{Overlay: model.OrdOverlay{Patches: []model.Patch{
 			{
 				Action:   "merge",
 				Selector: &model.Selector{JSONPath: "$.nonexistent"},
 				Data:     map[string]any{"key": "created"},
 			},
-		}},
+		}}}},
 	})
 	node, exists := result["nonexistent"]
 	if !exists {
@@ -702,14 +700,14 @@ func TestApply_JSONPath_NotFound_Merge_CreatesNode_YAML(t *testing.T) {
 }
 
 func TestApply_InvalidJSONPath_ReturnsError_JSON(t *testing.T) {
-	_, err := newJSONProcessor(t).Apply(model.OverlayDefinition{
-		Overlay: model.Overlay{Patches: []model.Patch{
+	_, err := newJSONProcessor(t).Apply(model.Overlay{
+		Definitions: []model.OverlayDefinition{{Overlay: model.OrdOverlay{Patches: []model.Patch{
 			{
 				Action:   "merge",
 				Selector: &model.Selector{JSONPath: "$$[invalid"},
 				Data:     map[string]any{"key": "val"},
 			},
-		}},
+		}}}},
 	})
 	if err == nil {
 		t.Fatal("expected error for invalid JSONPath syntax, got nil")
@@ -717,14 +715,14 @@ func TestApply_InvalidJSONPath_ReturnsError_JSON(t *testing.T) {
 }
 
 func TestApply_UnsupportedSelector_ReturnsError_JSON(t *testing.T) {
-	_, err := newJSONProcessor(t).Apply(model.OverlayDefinition{
-		Overlay: model.Overlay{Patches: []model.Patch{
+	_, err := newJSONProcessor(t).Apply(model.Overlay{
+		Definitions: []model.OverlayDefinition{{Overlay: model.OrdOverlay{Patches: []model.Patch{
 			{
 				Action:   "merge",
 				Selector: &model.Selector{},
 				Data:     map[string]any{"key": "val"},
 			},
-		}},
+		}}}},
 	})
 	if err == nil {
 		t.Fatal("expected error for unsupported (empty) selector, got nil")
@@ -732,14 +730,14 @@ func TestApply_UnsupportedSelector_ReturnsError_JSON(t *testing.T) {
 }
 
 func TestApply_UnknownAction_ReturnsError_YAML(t *testing.T) {
-	_, err := newYAMLProcessor(t).Apply(model.OverlayDefinition{
-		Overlay: model.Overlay{Patches: []model.Patch{
+	_, err := newYAMLProcessor(t).Apply(model.Overlay{
+		Definitions: []model.OverlayDefinition{{Overlay: model.OrdOverlay{Patches: []model.Patch{
 			{
 				Action:   "upsert",
 				Selector: &model.Selector{JSONPath: "$.info"},
 				Data:     map[string]any{"title": nil},
 			},
-		}},
+		}}}},
 	})
 	if err == nil {
 		t.Fatal("expected error for unknown action (YAML), got nil")

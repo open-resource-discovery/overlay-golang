@@ -11,8 +11,8 @@ import (
 )
 
 func ApplyAndParse(t *testing.T, p interface {
-	Apply(model.OverlayDefinition) (model.ResourceDefinition, *errors.OverlayError)
-}, od model.OverlayDefinition) map[string]any {
+	Apply(model.Overlay) (model.ResourceDefinition, *errors.OverlayError)
+}, od model.Overlay) map[string]any {
 	t.Helper()
 	rd, err := p.Apply(od)
 	if err != nil {
@@ -22,9 +22,11 @@ func ApplyAndParse(t *testing.T, p interface {
 	return UnmarshalResult[map[string]any](t, rd.MediaType, rd.Content)
 }
 
-// NoPatches is an OverlayDefinition with an empty patch list.
-func NoPatches() model.OverlayDefinition {
-	return model.OverlayDefinition{Overlay: model.Overlay{Patches: []model.Patch{}}}
+// NoPatches is an Overlay with an empty patch list.
+func NoPatches() model.Overlay {
+	return model.Overlay{
+		Definitions: []model.OverlayDefinition{{Overlay: model.OrdOverlay{Patches: []model.Patch{}}}},
+	}
 }
 
 // Get navigates a nested map[string]any by successive string keys, fataling on type mismatch.
@@ -74,13 +76,13 @@ func FindByName(t *testing.T, items []any, name string) map[string]any {
 	return nil
 }
 
-// OnePatch builds a single-patch OverlayDefinition.
-func OnePatch(action string, selector model.Selector, data any) model.OverlayDefinition {
-	return model.OverlayDefinition{
-		Overlay: model.Overlay{
+// OnePatch builds a single-patch Overlay.
+func OnePatch(action string, selector model.Selector, data any) model.Overlay {
+	return model.Overlay{
+		Definitions: []model.OverlayDefinition{{Overlay: model.OrdOverlay{
 			Patches: []model.Patch{
 				{Action: action, Selector: &selector, Data: data},
 			},
-		},
+		}}},
 	}
 }

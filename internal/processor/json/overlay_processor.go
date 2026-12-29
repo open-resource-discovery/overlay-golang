@@ -22,19 +22,32 @@ func NewOverlayProcessor(definition model.ResourceDefinition) *OverlayProcessor 
 	}
 }
 
-func (self *OverlayProcessor) Apply(od model.OverlayDefinition) (model.ResourceDefinition, *errors.OverlayError) {
+func (self *OverlayProcessor) Apply(overlay model.Overlay) (model.ResourceDefinition, *errors.OverlayError) {
 	content := clone.Clone(self.content).(map[string]any)
 	aggregated := utils.Reduce(
-		od.Overlay.Patches,
+		overlay.Definitions,
 		nil,
-		func(result *errors.OverlayError, patch model.Patch) *errors.OverlayError {
-			return errors.Append(result, errors.WrapPrefix(self.apply(patch, content), "failed to apply patch %+v", patch))
+		func(result *errors.OverlayError, definition model.OverlayDefinition) *errors.OverlayError {
+			return errors.Append(
+				result,
+				errors.WrapPrefix(
+					utils.Reduce(
+						definition.Overlay.Patches,
+						nil,
+						func(result *errors.OverlayError, patch model.Patch) *errors.OverlayError {
+							return errors.Append(result, errors.WrapPrefix(self.apply(patch, content), "failed to apply patch %+v", patch))
+						},
+					),
+					"failed to apply definition %+v",
+					definition,
+				),
+			)
 		},
 	)
 
 	return utils.Clone(self.definition, func(rd *model.ResourceDefinition) {
-		rd.Purpose = od.Purpose
-		rd.Visibility = od.Overlay.Visibility
+		rd.Purpose = overlay.Purpose
+		rd.Visibility = overlay.Visibility
 		rd.Content = marshaller.MustMarshal("application/json", content)
 	}), aggregated
 }

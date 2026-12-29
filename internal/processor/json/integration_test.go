@@ -17,7 +17,7 @@ var integrationInputJSON = testutils.LoadFixture("testdata/mcp_server_card.json"
 
 // applyIntegration applies the given overlay to the integration input fixture
 // and returns the parsed result document.
-func applyIntegration(t *testing.T, od model.OverlayDefinition) map[string]any {
+func applyIntegration(t *testing.T, od model.Overlay) map[string]any {
 	t.Helper()
 	p := NewOverlayProcessor(model.ResourceDefinition{
 		Content:   integrationInputJSON,
@@ -285,8 +285,8 @@ func TestIntegration_MultiPatch_RealisticOverlaySequence(t *testing.T) {
 	testutils.AssertDeepEquals(
 		t,
 		loadIntegrationExpected("multi_patch_expected.json"),
-		applyIntegration(t, model.OverlayDefinition{
-			Overlay: model.Overlay{Patches: []model.Patch{
+		applyIntegration(t, model.Overlay{
+			Definitions: []model.OverlayDefinition{{Overlay: model.OrdOverlay{Patches: []model.Patch{
 				{
 					Action:   "merge",
 					Selector: &model.Selector{JSONPath: "$"},
@@ -317,7 +317,7 @@ func TestIntegration_MultiPatch_RealisticOverlaySequence(t *testing.T) {
 						},
 					},
 				},
-			}},
+			}}}},
 		}),
 	)
 }
